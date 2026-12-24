@@ -13,7 +13,7 @@ O repositório começou vazio. A Etapa 0 exige um backend Java 21 com PostgreSQL
 1. Usar um monólito modular Spring Boot **3.5.16** com Java **21**, localizado em `backend/`. Na Etapa 0 há apenas o contexto da aplicação, Actuator, Flyway e JDBC; os domínios serão adicionados na Etapa 1.
 2. Executar a aplicação e o PostgreSQL pelo `compose.yaml` com imagens fixadas:
    - `postgres:17.6-alpine3.22`;
-   - build com `maven:3.9.16-eclipse-temurin-21` e Maven Wrapper 3.3.4;
+   - build com `maven:3.9.16-eclipse-temurin-21` e Maven Wrapper 3.3.4 do tipo `bin`, com `maven-wrapper.jar` versionado;
    - runtime com `eclipse-temurin:21.0.9_10-jre-alpine-3.22`, usuário `app` não-root.
 3. Persistir o banco no volume nomeado `smart-delivery-dispatch-postgres-data`. `make down` usa `docker compose down` sem `-v`, preservando o volume.
 4. Publicar API e banco apenas em `127.0.0.1`. A API usa a porta padrão do host **8088** (configurável por `APP_PORT`), porque `8080` e `8081` já estavam em uso; o PostgreSQL usa `5432` (configurável por `POSTGRES_PORT`).

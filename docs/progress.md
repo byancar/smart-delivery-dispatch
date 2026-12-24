@@ -27,7 +27,7 @@ Legenda de verificação: **passou** significa comando executado nesta sessão c
 | Item | Observação |
 |---|---|
 | Repositório | `C:\projeto\smart-delivery-dispatch` estava vazio e sem `.git`; não havia `AGENTS.md`, `CLAUDE.md` nem instruções locais adicionais |
-| Guia | `C:\projeto\smart-delivery-dispatch.md` lido integralmente (294 linhas); cópia idêntica em `smart-delivery-dispatch.md` na raiz do repositório, com SHA-256 conferido |
+| Guia | `C:\projeto\smart-delivery-dispatch.md` lido integralmente (294 linhas); é insumo externo e não é versionado neste repositório |
 | Windows | Java Temurin 21.0.9, Git 2.52.0, Node 24.15.0; `docker` e `make` ausentes no PATH do Windows |
 | WSL | Ubuntu 26.04 LTS; Docker Engine 29.10.1 e Docker Compose v5.8.0 funcionando; sem JDK, Maven, Make ou `unzip` inicialmente |
 | Recursos | 16 CPUs e ~8 GiB de memória visíveis no WSL; portas `8080` e `8081` ocupadas por outro projeto (`distributed-order-processing`); `8088` e `5432` livres |
@@ -39,7 +39,7 @@ Legenda de verificação: **passou** significa comando executado nesta sessão c
 | Arquivo | Finalidade |
 |---|---|
 | `backend/pom.xml` | Projeto Maven com Spring Boot 3.5.16, Java 21, Actuator, JDBC, Flyway, PostgreSQL, Testcontainers e Failsafe |
-| `backend/mvnw`, `backend/mvnw.cmd`, `backend/.mvn/wrapper/maven-wrapper.properties` | Maven Wrapper 3.3.4 apontando para Maven 3.9.16; `mvnw` marcado como executável no índice Git |
+| `backend/mvnw`, `backend/mvnw.cmd`, `backend/.mvn/wrapper/maven-wrapper.properties`, `backend/.mvn/wrapper/maven-wrapper.jar` | Maven Wrapper 3.3.4 tipo `bin` apontando para Maven 3.9.16, com JAR versionado e checksum SHA-256 da distribuição; `mvnw` marcado como executável no índice Git |
 | `backend/src/main/java/com/smartdelivery/dispatch/SmartDeliveryDispatchApplication.java` | Classe principal Spring Boot |
 | `backend/src/main/resources/application.yml` | Configuração de datasource, Hikari em UTC, Flyway, Actuator, probes e porta interna 8080 |
 | `backend/src/main/resources/db/migration/V1__initial_schema.sql` | Migração inicial com sete tabelas, FKs, checks, unicidades e índices parciais |
@@ -55,7 +55,6 @@ Legenda de verificação: **passou** significa comando executado nesta sessão c
 | `README.md` | Pré-requisitos, portas, reprodução em Bash/PowerShell/WSL, verificação, persistência e diagnóstico de falhas |
 | `docs/adr/0001-fundacao-executavel.md` | ADR da fundação, alternativas descartadas e consequências |
 | `docs/progress.md` | Este diário |
-| `smart-delivery-dispatch.md` | Cópia do guia fornecida pelo usuário, para o repositório ser autocontido |
 
 ### Decisão registrada
 
@@ -81,7 +80,7 @@ Todos os comandos de projeto abaixo foram executados dentro do Ubuntu no WSL, a 
 | Runtime não-root e ferramentas | `docker compose exec -T backend id` e checagens no contêiner | `uid=100(app) gid=101(app)`; `wget` em `/usr/bin/wget`; Java 21.0.9 | **Passou** |
 | Persistência sem apagar volume | Inserção de um `drivers` temporário → `make down` → `make up` → consulta | Volume `smart-delivery-dispatch-postgres-data` continuou existindo; o registro temporário e a linha da migração reapareceram; marcador removido depois | **Passou** |
 | Isolamento de testes | `make verify` / `make verify-docker` | Testcontainers iniciou PostgreSQL 17.6 descartável; nenhuma linha de teste foi gravada no volume do Compose | **Passou** |
-| Execução do CI no GitHub Actions | — | Workflow criado e validado sintaticamente com actionlint; a execução remota não foi observada nesta sessão antes do push | **Não executado/observado localmente** |
+| Execução do CI no GitHub Actions | Workflow `CI` do GitHub Actions | 1ª execução (run 51672388330) falhou no download do Maven pelo wrapper `only-script`; correção publicada e nova execução em acompanhamento | **Falhou na 1ª tentativa; correção em verificação** |
 
 ### Detalhes dos testes de integração
 
@@ -96,11 +95,13 @@ Essas verificações comprovam a fundação de persistência, não regras de apl
 
 ### Falhas encontradas durante a validação e correções
 
-1. **Checksum do Maven Wrapper incompatível com `only-script` sem `unzip`.** Foi adicionado manualmente `distributionSha256Sum` referente ao `.zip`, mas o `mvnw` 3.3.4, sem `unzip`, baixou o `.tar.gz` e validou o hash contra esse arquivo; o verify falhou. Correção: removido o campo manual e mantida a configuração gerada oficialmente pelo Maven Wrapper para Maven 3.9.16. `make verify` passou em seguida.
-2. **Build Docker inicial lento por `dependency:go-offline`.** O primeiro build baixou muitos plugins e levou cerca de 160 s nessa etapa, sem benefício proporcional para um projeto pequeno. Correção: removido `dependency:go-offline` e adicionado cache BuildKit de `/root/.m2` no `RUN` do estágio de build. O build seguinte observado levou cerca de 17 s na etapa Maven (cache local); isso é tempo de build observado, não benchmark de desempenho.
-3. **`make health` durante `health: starting`.** Uma chamada concorrente de health, enquanto os contêineres tinham acabado de ser recriados, retornou `curl: (56) Connection reset by peer` e código 2 no Make. Não era um estado saudável estabelecido: após os contêineres ficarem `healthy` (e após `make up`, que aguarda `--wait`), `make health` retornou `UP` com código 0, inclusive pelo caminho PowerShell → WSL.
-4. **Comandos auxiliares de verificação no shell.** A primeira consulta SQL com aspas aninhadas falhou por erro de aspas do roteiro, e a limpeza do marcador temporário falhou porque `$$` foi expandido pelo Bash antes de chegar ao psql. As consultas foram refeitas com heredoc de delimitador citado; a linha temporária foi removida (`DELETE 1`, contagem final 0). Nenhuma dessas falhas veio da aplicação ou da migração.
-5. **`actionlint` antes de inicializar o Git.** O primeiro comando retornou “no project was found” porque o diretório ainda não tinha `.git`; após `git init -b main`, o lint passou sem avisos.
+1. **Checksum do Maven Wrapper incompatível com `only-script` sem `unzip`.** Na primeira configuração, foi adicionado manualmente `distributionSha256Sum` referente ao `.zip`; o `mvnw` 3.3.4, sem `unzip`, baixou o `.tar.gz` e validou o hash contra esse arquivo, então o verify falhou. A configuração foi ajustada para o wrapper tipo `bin`, com `maven-wrapper.jar` versionado e checksum SHA-256 do `.zip`, que é o artefato efetivamente baixado pelo wrapper. O download limpo com `MAVEN_USER_HOME=/tmp/sdd-mvn-bin-check ./mvnw --version` passou.
+2. **CI run 51672388330 falhou no download do Maven no runner.** O log da etapa mostrou `wget: Failed to fetch ...apache-maven-3.9.16-bin.zip` no wrapper `only-script`. Correção: regenerado o Maven Wrapper como tipo `bin` (`./mvnw ... -Dtype=bin`), versionando `.mvn/wrapper/maven-wrapper.jar`; o wrapper passou a baixar Maven via Java em vez de `wget`. A validação local com `make verify` continuou passando; a nova execução no Actions é registrada abaixo após o push da correção.
+3. **Build Docker com wrapper `bin`: `Unknown lifecycle phase "/root/.m2"`.** A imagem oficial do Maven define `MAVEN_CONFIG=/root/.m2`, e o wrapper tipo `bin` a repassa na linha de comando; no `RUN` com cache do BuildKit isso chegou ao Maven como uma fase inválida. Correção: o `RUN` do Dockerfile executa `env -u MAVEN_CONFIG ./mvnw ...`; o repositório Maven continua em `/root/.m2`. `make build`, `make up` e `make verify-docker` passaram depois do ajuste.
+4. **Build Docker inicial lento por `dependency:go-offline`.** O primeiro build baixou muitos plugins e levou cerca de 160 s nessa etapa, sem benefício proporcional para um projeto pequeno. Correção: removido `dependency:go-offline` e adicionado cache BuildKit de `/root/.m2` no `RUN` do estágio de build. O build seguinte observado levou cerca de 17 s na etapa Maven (cache local); isso é tempo de build observado, não benchmark de desempenho.
+5. **`make health` durante `health: starting`.** Uma chamada concorrente de health, enquanto os contêineres tinham acabado de ser recriados, retornou `curl: (56) Connection reset by peer` e código 2 no Make. Não era um estado saudável estabelecido: após os contêineres ficarem `healthy` (e após `make up`, que aguarda `--wait`), `make health` retornou `UP` com código 0, inclusive pelo caminho PowerShell → WSL.
+6. **Comandos auxiliares de verificação no shell.** A primeira consulta SQL com aspas aninhadas falhou por erro de aspas do roteiro, e a limpeza do marcador temporário falhou porque `$$` foi expandido pelo Bash antes de chegar ao psql. As consultas foram refeitas com heredoc de delimitador citado; a linha temporária foi removida (`DELETE 1`, contagem final 0). Nenhuma dessas falhas veio da aplicação ou da migração.
+7. **`actionlint` antes de inicializar o Git.** O primeiro comando retornou “no project was found” porque o diretório ainda não tinha `.git`; após `git init -b main`, o lint passou sem avisos.
 
 ### Decisões operacionais e limites desta etapa
 

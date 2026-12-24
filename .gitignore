@@ -2,6 +2,7 @@
 .env
 .env.*
 !.env.example
+/smart-delivery-dispatch.md
 
 # Build Java
 backend/target/

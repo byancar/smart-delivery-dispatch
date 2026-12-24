@@ -1,6 +1,6 @@
 # Smart Delivery Dispatch
 
-Backend de distribuição de entregas em Java 21, com PostgreSQL real, executável localmente com Docker. Este repositório está na **Etapa 0 — Repositório e execução local** do [guia de implementação](smart-delivery-dispatch.md).
+Backend de distribuição de entregas em Java 21, com PostgreSQL real, executável localmente com Docker. Este repositório está na **Etapa 0 — Repositório e execução local** do roteiro de implementação do projeto.
 
 > **Escopo atual:** a fundação executável (aplicação, banco, migração, health check, testes, Docker e CI) está pronta. Ainda não existem endpoints de negócio, autenticação, fila de ofertas ou painel; o fluxo transacional vertical é a Etapa 1. A migração inicial já cria as tabelas e as principais restrições descritas na seção 5 do guia.
 
@@ -97,7 +97,7 @@ cd /mnt/c/projeto/smart-delivery-dispatch
 make verify
 ```
 
-Isso executa `backend/mvnw --batch-mode --no-transfer-progress verify` com Maven Wrapper 3.3.4 e Maven 3.9.16. Requer JDK 21 e um Docker daemon acessível, pois os testes de integração usam **Testcontainers** para iniciar um PostgreSQL real e descartável. O banco e o volume do Compose não são tocados pelos testes.
+Isso executa `backend/mvnw --batch-mode --no-transfer-progress verify` com Maven Wrapper 3.3.4 (tipo `bin`, `maven-wrapper.jar` versionado) e Maven 3.9.16. Requer JDK 21 e um Docker daemon acessível, pois os testes de integração usam **Testcontainers** para iniciar um PostgreSQL real e descartável. O banco e o volume do Compose não são tocados pelos testes.
 
 Resultado observado na verificação local: `Tests run: 4, Failures: 0, Errors: 0, Skipped: 0` e `BUILD SUCCESS`. Os testes em [ApplicationPlatformIT.java](backend/src/test/java/com/smartdelivery/dispatch/ApplicationPlatformIT.java) cobrem:
 
@@ -154,6 +154,7 @@ Para apagar os dados locais de propósito, seria necessário `docker compose dow
 ├── .github/workflows/ci.yml
 ├── backend/
 │   ├── .mvn/wrapper/maven-wrapper.properties
+│   ├── .mvn/wrapper/maven-wrapper.jar
 │   ├── Dockerfile
 │   ├── mvnw / mvnw.cmd
 │   ├── pom.xml
@@ -167,8 +168,7 @@ Para apagar os dados locais de propósito, seria necessário `docker compose dow
 │   ├── adr/0001-fundacao-executavel.md
 │   └── progress.md
 ├── Makefile
-├── README.md
-└── smart-delivery-dispatch.md
+└── README.md
 ```
 
 As pastas futuras `dashboard/`, `simulator/`, `infra/` e `load-tests/` ainda não existem; serão adicionadas nas etapas correspondentes, sem código vazio ou adaptadores fictícios.
