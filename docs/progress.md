@@ -5,7 +5,7 @@
 | Etapa | Estado | Observação |
 |---|---|---|
 | 0 — Repositório e execução local | **Concluída; CI verde** | Fundação executável, migração, health check, testes, Docker, Makefile, CI e documentação |
-| Incremento adicional — frontend mobile simulado | **Concluído e verificado localmente** | Solicitado pelo usuário após a Etapa 0; protótipo visual sem integração com API |
+| Incremento adicional — frontend mobile simulado | **Concluído; CI verde** | Solicitado pelo usuário após a Etapa 0; protótipo visual sem integração com API |
 | 1 — Fluxo transacional vertical | Não iniciada | Aguardando a resposta da entrevista antes de avançar |
 | 2 — Corridas, expiração e recuperação | Não iniciada | Depende da Etapa 1 |
 | 3 — Localização e seleção | Não iniciada | Depende das etapas anteriores |
@@ -109,13 +109,13 @@ Essas verificações comprovam a fundação de persistência, não regras de apl
 - O volume do PostgreSQL foi mantido; nenhum `docker compose down -v` foi executado.
 - O arquivo `.env` foi criado localmente pelo Makefile e está ignorado pelo Git; nenhum segredo real foi versionado.
 - As portas públicas neste ambiente são `8088` (API), `8089` (frontend) e `5432` (PostgreSQL), todas em loopback; a aplicação continua ouvindo `8080` e o Nginx `80` dentro dos contêineres.
-- Não foram executados: teste de carga k6, testes de concorrência T1–T10, uma suíte Playwright versionada no repositório, Kafka/Redis, imagens de observabilidade, GPS real/Leaflet/SSE, push de imagem para registry ou deploy. O workflow de CI foi executado no GitHub Actions: o backend passou na run 51673116013 (commit `79981c5`); a execução com o job de frontend é registrada na seção do incremento abaixo.
+- Não foram executados: teste de carga k6, testes de concorrência T1–T10, uma suíte Playwright versionada no repositório, Kafka/Redis, imagens de observabilidade, GPS real/Leaflet/SSE, push de imagem para registry ou deploy. O workflow de CI foi executado no GitHub Actions: o backend passou na run 51673116013 (commit `79981c5`); a execução final `51674439223` (commit `250bd1c`) passou nos jobs de backend e frontend.
 - Não foram inventados números de desempenho; os únicos tempos citados são tempos de build/validação observados.
 
 ### Pendências
 
 - Nenhuma pendência bloqueante da Etapa 0 no âmbito local.
-- Confirmar a execução do workflow com o job de frontend após o push do incremento.
+- CI verificada e verde na execução `51674439223`; não há pendência de CI desta etapa.
 - Itens explicitamente fora do escopo desta etapa permanecem nas etapas seguintes do guia (Etapas 1 a 7), incluindo o aceite de negócio “reiniciar a aplicação preserva a entrega” e a idempotência de conclusão, que exigem o fluxo transacional da Etapa 1.
 
 ### Próximo passo
@@ -126,7 +126,7 @@ Essas verificações comprovam a fundação de persistência, não regras de apl
 
 - **Data:** 2026-12-24 (America/Sao_Paulo)
 - **Pedido do usuário:** “faça o bootstrap de um frontend simples que simule um celular”
-- **Estado:** implementado e verificado localmente; CI em verificação final após o push deste incremento.
+- **Estado:** implementado e verificado localmente; CI verde na execução `51674439223` (commit `250bd1c`), com os jobs de backend e frontend aprovados.
 - **ADRs:** [0002 — Bootstrap de um frontend mobile simulado](adr/0002-bootstrap-frontend-mobile.md)
 - **Relação com o roteiro:** é um incremento pedido pelo usuário durante a Etapa 0; a Etapa 1 continua não iniciada e o protótipo não é apresentado como painel operacional da Etapa 5.
 
@@ -169,7 +169,8 @@ Essas verificações comprovam a fundação de persistência, não regras de apl
 | Viewport móvel real | verificação ad-hoc com Chrome + `playwright-core` fora do repositório | `innerWidth=390`, `innerHeight=844`, `docScrollWidth=390`, `.phone` 390 × 844, sem erros de console | **Passou** |
 | Fluxo no navegador real | Playwright ad-hoc: `Aceitar oferta` → `Confirmar retirada` → `Concluir entrega` | Títulos observados: “Entrega em andamento”, “A caminho do destino”, “Entrega concluída” | **Passou** |
 | Inspeção visual | Chrome headless/Playwright, capturas desktop e mobile | Layout conferido; prévia mobile versionada em `docs/images/mobile-preview.png` | **Passou** |
-| CI com o job de frontend | GitHub Actions após o push deste incremento | Execução final registrada após o push; ver “CI final” abaixo | **A confirmar após o push** |
+| CI com o job de frontend | GitHub Actions, run `51674439223` (commit `250bd1c`) | Concluída com sucesso: jobs “Backend com Java 21” e “Frontend React com Node 24” aprovados em todas as etapas | **Passou** |
+| Checkout limpo do remoto | `git clone --depth 1` para `/tmp/sdd-fresh-checkout2`; `make up`; `make health`; `make health-web`; `make verify-all` | Sem `smart-delivery-dispatch.md` e sem `.env` no clone; três contêineres saudáveis; API `UP`; `/healthz` `ok`; 4 testes de backend e 6 de frontend passaram | **Passou** |
 
 ### Testes de componente
 

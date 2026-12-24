@@ -1,5 +1,7 @@
 # Smart Delivery Dispatch
 
+[![CI](https://github.com/byancar/smart-delivery-dispatch/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/byancar/smart-delivery-dispatch/actions/workflows/ci.yml)
+
 Backend de distribuição de entregas em Java 21, com PostgreSQL real, e um bootstrap de frontend mobile, executáveis localmente com Docker. Este repositório está na **Etapa 0 — Repositório e execução local** do roteiro de implementação do projeto.
 
 > **Escopo atual:** a fundação executável (aplicação, banco, migração, health check, testes, Docker e CI) está pronta, junto com um protótipo visual de app mobile para entregadora. Ainda não existem endpoints de negócio, autenticação, fila de ofertas ou integração entre frontend e API; o fluxo transacional vertical é a Etapa 1. A migração inicial já cria as tabelas e as principais restrições descritas na seção 5 do guia.
@@ -143,7 +145,7 @@ make verify-docker
 
 Esse alvo executa o mesmo Maven Wrapper dentro da imagem fixada `maven:3.9.16-eclipse-temurin-21`, monta o socket do Docker e configura o acesso do Testcontainers ao host. Requer apenas Docker e Make no WSL.
 
-A CI em [.github/workflows/ci.yml](.github/workflows/ci.yml) roda `./mvnw verify` em `ubuntu-24.04` com Java 21, versões de actions fixadas por SHA e publicação dos relatórios de teste. O workflow foi validado localmente com `actionlint 1.7.7`; consulte a aba **Actions** do repositório para o resultado da execução no GitHub.
+A CI em [.github/workflows/ci.yml](.github/workflows/ci.yml) foi validada localmente com `actionlint 1.7.7` e está verde na execução [51674439223](https://github.com/byancar/smart-delivery-dispatch/actions/runs/51674439223), no commit `250bd1c`, com os jobs **Backend com Java 21** e **Frontend React com Node 24** aprovados.
 
 Para rodar as verificações de backend e frontend em sequência:
 
@@ -152,6 +154,8 @@ make verify-all
 ```
 
 O job `Frontend React com Node 24` da CI usa o mesmo `.nvmrc`, executa `npm ci`, `npm test` e `npm run build`. Os jobs de backend e frontend são independentes; a validação local do workflow também passou pelo `actionlint`.
+
+Um clone limpo do remoto nesse commit, sem `.env` e sem o guia externo, executou `make up` (três contêineres saudáveis, `make health` e `make health-web`) e `make verify-all` (4 testes de backend + 6 testes de frontend) com sucesso.
 
 ## Parar, retomar e preservar dados
 
