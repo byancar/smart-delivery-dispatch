@@ -1,8 +1,10 @@
 # Smart Delivery Dispatch
 
-Backend de distribuição de entregas em Java 21, com PostgreSQL real, executável localmente com Docker. Este repositório está na **Etapa 0 — Repositório e execução local** do roteiro de implementação do projeto.
+Backend de distribuição de entregas em Java 21, com PostgreSQL real, e um bootstrap de frontend mobile, executáveis localmente com Docker. Este repositório está na **Etapa 0 — Repositório e execução local** do roteiro de implementação do projeto.
 
-> **Escopo atual:** a fundação executável (aplicação, banco, migração, health check, testes, Docker e CI) está pronta. Ainda não existem endpoints de negócio, autenticação, fila de ofertas ou painel; o fluxo transacional vertical é a Etapa 1. A migração inicial já cria as tabelas e as principais restrições descritas na seção 5 do guia.
+> **Escopo atual:** a fundação executável (aplicação, banco, migração, health check, testes, Docker e CI) está pronta, junto com um protótipo visual de app mobile para entregadora. Ainda não existem endpoints de negócio, autenticação, fila de ofertas ou integração entre frontend e API; o fluxo transacional vertical é a Etapa 1. A migração inicial já cria as tabelas e as principais restrições descritas na seção 5 do guia.
+
+<img src="docs/images/mobile-preview.png" alt="Prévia do app mobile simulado: oferta da Cantina da Praça com contagem regressiva, mapa ilustrativo e botões Recusar e Aceitar" width="320" />
 
 ## Pré-requisitos
 
@@ -14,6 +16,7 @@ O caminho recomendado neste ambiente Windows 11 é executar os comandos dentro d
 | Docker Engine + plugin Compose | 29.10.1 / v5.8.0 | `make up`, `make down` e Testcontainers |
 | GNU Make | 4.4.1 | Atalhos do [Makefile](Makefile) |
 | JDK 21 | OpenJDK 21.0.13.1 (Temurin 21 no CI) | `make verify` no host |
+| Node.js (opcional no host) | 24.15.0 (imagem fixada no Docker) | Desenvolvimento local do frontend; os atalhos usam contêiner |
 | `curl` | disponível no Ubuntu | `make health` |
 
 Para instalar Make, JDK 21 e `curl` no Ubuntu (o Docker Engine deve estar previamente instalado e funcionando):
@@ -23,7 +26,7 @@ sudo apt-get update
 sudo apt-get install -y --no-install-recommends make openjdk-21-jdk-headless curl
 ```
 
-`make up` e `make verify-docker` não precisam de JDK no host. A primeira execução baixa imagens, Maven e dependências; é necessária conectividade com Docker Hub e Maven Central.
+`make up`, `make verify-docker` e `make verify-web` não precisam de JDK nem Node no host. A primeira execução baixa imagens, Maven, npm e dependências; é necessária conectividade com Docker Hub, Maven Central e npm registry.
 
 ## Subir a aplicação
 
@@ -33,9 +36,10 @@ sudo apt-get install -y --no-install-recommends make openjdk-21-jdk-headless cur
 cd /mnt/c/projeto/smart-delivery-dispatch
 make up
 make health
+make health-web
 ```
 
-`make up` copia [.env.example](.env.example) para `.env` **somente se o arquivo ainda não existir**, constrói a imagem do backend e sobe PostgreSQL e aplicação. O alvo só termina quando os dois contêineres ficam saudáveis.
+`make up` copia [.env.example](.env.example) para `.env` **somente se o arquivo ainda não existir**, constrói as imagens do backend e do frontend e sobe PostgreSQL, backend e frontend. O alvo só termina quando os três contêineres ficam saudáveis. Abra o app mobile em <http://127.0.0.1:8089>.
 
 Saída esperada de `make health`:
 
@@ -43,11 +47,14 @@ Saída esperada de `make health`:
 {"status":"UP","groups":["liveness","readiness"]}
 ```
 
+`make health-web` responde `ok` (rota `/healthz` do Nginx). A interface mobile fica em <http://127.0.0.1:8089>.
+
 ### PowerShell (Windows 11, chamando o WSL)
 
 ```powershell
 wsl -d Ubuntu -- make -C /mnt/c/projeto/smart-delivery-dispatch up
 wsl -d Ubuntu -- make -C /mnt/c/projeto/smart-delivery-dispatch health
+wsl -d Ubuntu -- make -C /mnt/c/projeto/smart-delivery-dispatch health-web
 ```
 
 Ajuste `/mnt/c/projeto/smart-delivery-dispatch` se o checkout estiver em outro diretório. O Docker CLI deste ambiente está no Ubuntu do WSL; por isso os comandos PowerShell o invocam via `wsl`.
@@ -69,11 +76,33 @@ docker compose down
 | Variável em `.env` | Valor padrão | Uso |
 |---|---:|---|
 | `APP_PORT` | `8088` | API no host, publicada apenas em `127.0.0.1`; dentro do contêiner ela escuta em `8080` |
+| `WEB_PORT` | `8089` | Frontend no host, publicado apenas em `127.0.0.1`; dentro do contêiner Nginx ele escuta em `80` |
 | `POSTGRES_PORT` | `5432` | PostgreSQL no host, publicado apenas em `127.0.0.1`; dentro da rede do Compose ele atende em `postgres:5432` |
 
 O padrão `8088` foi escolhido porque `8080` e `8081` já estavam ocupadas por outro projeto local durante a inspeção. Para trocar, edite `.env` antes de `make up`, por exemplo `APP_PORT=18080`.
 
 O banco usa o volume nomeado `smart-delivery-dispatch-postgres-data`. Credenciais de exemplo em [.env.example](.env.example) servem apenas para desenvolvimento local; `.env` é ignorado pelo Git. Não versione segredos.
+
+## Frontend mobile (bootstrap)
+
+O diretório [frontend/](frontend/) contém um protótipo de aplicativo de entregadora que simula um celular:
+
+- no desktop, a interface aparece em uma moldura de telefone; em viewport de até 520 px, ocupa a tela inteira, sem rolagem horizontal;
+- inclui status bar e notch simulados, disponibilidade online/offline, mapa ilustrativo em SVG, oferta com contagem regressiva de 20 s, aceite, recusa, expiração, confirmação de retirada, conclusão da entrega e abas de ofertas, ganhos e perfil;
+- todo o estado é **local e em memória** no React; o mapa é desenhado em SVG e não usa tiles, GPS, Leaflet, SSE ou chamadas à API nesta etapa;
+- os dados exibidos são fictícios e identificados como “Dados simulados” na própria interface. Nenhum pedido real é criado ou alterado.
+
+O bundle estático é gerado por Vite e servido por Nginx em um contêiner separado, com health check próprio em `/healthz` e cabeçalhos básicos de segurança (`nosniff`, `DENY`, `no-referrer`). As imagens estão fixadas em `node:24.15.0-alpine3.22` (build) e `nginx:1.30.9-alpine3.24` (runtime).
+
+Para verificar o frontend sem instalar Node no host:
+
+```bash
+make verify-web
+```
+
+Esse alvo executa `npm ci --no-audit --no-fund && npm test && npm run build` na imagem Node fixada, usando volumes nomeados para `node_modules` e cache do npm. A verificação local observou `Test Files 1 passed (1)`, `Tests 6 passed (6)` e build de produção concluído com Vite 8.4.6. Os seis testes em [App.test.tsx](frontend/src/App.test.tsx) cobrem a oferta pendente, o fluxo aceite → retirada → conclusão, recusa, pausa/retomada offline, expiração pelo contador e navegação entre abas.
+
+O serviço `frontend` no [compose.yaml](compose.yaml) só inicia depois que o backend fica saudável. O protótipo ainda não consome a API; essa dependência existe para preparar a integração das próximas etapas. A decisão está registrada em [docs/adr/0002-bootstrap-frontend-mobile.md](docs/adr/0002-bootstrap-frontend-mobile.md).
 
 ## Health checks
 
@@ -116,6 +145,14 @@ Esse alvo executa o mesmo Maven Wrapper dentro da imagem fixada `maven:3.9.16-ec
 
 A CI em [.github/workflows/ci.yml](.github/workflows/ci.yml) roda `./mvnw verify` em `ubuntu-24.04` com Java 21, versões de actions fixadas por SHA e publicação dos relatórios de teste. O workflow foi validado localmente com `actionlint 1.7.7`; consulte a aba **Actions** do repositório para o resultado da execução no GitHub.
 
+Para rodar as verificações de backend e frontend em sequência:
+
+```bash
+make verify-all
+```
+
+O job `Frontend React com Node 24` da CI usa o mesmo `.nvmrc`, executa `npm ci`, `npm test` e `npm run build`. Os jobs de backend e frontend são independentes; a validação local do workflow também passou pelo `actionlint`.
+
 ## Parar, retomar e preservar dados
 
 ```bash
@@ -142,9 +179,14 @@ Para apagar os dados locais de propósito, seria necessário `docker compose dow
 | `make ps` | Mostra o estado dos contêineres |
 | `make logs` | Acompanha os logs dos serviços |
 | `make health` | Consulta o health check geral usando `APP_PORT` |
-| `make build` | Constrói somente a imagem do backend |
+| `make health-web` | Consulta `/healthz` do frontend usando `WEB_PORT` |
+| `make build` | Constrói as imagens do backend e do frontend |
+| `make build-backend` | Constrói somente a imagem do backend |
+| `make build-frontend` | Constrói somente a imagem do frontend |
 | `make verify` | Executa o Maven Wrapper com `verify` no host (JDK 21 + Docker) |
 | `make verify-docker` | Executa o Maven Wrapper com `verify` em contêiner (somente Docker) |
+| `make verify-web` | Executa testes e build do frontend no contêiner Node 24 (somente Docker) |
+| `make verify-all` | Executa `verify` e `verify-web` em sequência |
 
 ## Estrutura do repositório
 
@@ -166,28 +208,42 @@ Para apagar os dados locais de propósito, seria necessário `docker compose dow
 ├── compose.yaml
 ├── docs/
 │   ├── adr/0001-fundacao-executavel.md
+│   ├── adr/0002-bootstrap-frontend-mobile.md
+│   ├── images/mobile-preview.png
 │   └── progress.md
+├── frontend/
+│   ├── .nvmrc
+│   ├── Dockerfile
+│   ├── nginx.conf
+│   ├── package.json / package-lock.json
+│   ├── tsconfig.json / vite.config.ts
+│   ├── index.html
+│   └── src/
+│       ├── App.tsx / App.test.tsx
+│       ├── demoData.ts / icons.tsx / main.tsx / styles.css
+│       └── test/setup.ts
 ├── Makefile
 └── README.md
 ```
 
-As pastas futuras `dashboard/`, `simulator/`, `infra/` e `load-tests/` ainda não existem; serão adicionadas nas etapas correspondentes, sem código vazio ou adaptadores fictícios.
+As pastas futuras `dashboard/` (painel operacional), `simulator/`, `infra/` e `load-tests/` ainda não existem; serão adicionadas nas etapas correspondentes, sem código vazio ou adaptadores fictícios.
 
 ## O que ainda não está implementado
 
-A Etapa 0 entrega somente a fundação:
+A Etapa 0 entrega a fundação e o bootstrap visual mobile:
 
 - não há endpoints `/api/v1`, autenticação, idempotência de negócio, ofertas, rodadas ou workers;
-- não há Redis, Kafka, frontend, simulador, observabilidade opcional nem testes de carga;
+- o frontend não chama a API, não persiste dados, não usa GPS real, Leaflet ou SSE;
+- não há Redis, Kafka, simulador, observabilidade opcional nem testes de carga;
 - não há teste de negócio que dependa de um método vazio ou de resposta fixa.
 
-A próxima etapa é o **fluxo transacional vertical da Etapa 1**: cadastro, disponibilidade, entrega, oferta, aceite, recusa, retirada, conclusão, desistência, cancelamento e histórico, com roteiro HTTP reproduzível. O estado detalhado e as evidências desta etapa estão em [docs/progress.md](docs/progress.md); a decisão de arquitetura está registrada em [docs/adr/0001-fundacao-executavel.md](docs/adr/0001-fundacao-executavel.md).
+A próxima etapa é o **fluxo transacional vertical da Etapa 1**: cadastro, disponibilidade, entrega, oferta, aceite, recusa, retirada, conclusão, desistência, cancelamento e histórico, com roteiro HTTP reproduzível. O estado detalhado e as evidências estão em [docs/progress.md](docs/progress.md); as decisões de arquitetura estão em [docs/adr/0001-fundacao-executavel.md](docs/adr/0001-fundacao-executavel.md) e [docs/adr/0002-bootstrap-frontend-mobile.md](docs/adr/0002-bootstrap-frontend-mobile.md).
 
 ## Diagnóstico de falhas comuns
 
 | Sintoma | Causa provável | Ação |
 |---|---|---|
-| `ports are not available` / `address already in use` | Porta do host ocupada por outro serviço | Escolha outra `APP_PORT` ou `POSTGRES_PORT` no `.env` e rode `make up` |
+| `ports are not available` / `address already in use` | Porta do host ocupada por outro serviço | Escolha outra `APP_PORT`, `WEB_PORT` ou `POSTGRES_PORT` no `.env` e rode `make up` |
 | `Cannot connect to the Docker daemon` | Docker desligado ou usuário sem acesso ao socket | Confirme `docker info` no Ubuntu do WSL; inicie o Docker ou ajuste a associação do usuário ao grupo `docker` |
 | `make: command not found` | Make não instalado no WSL | `sudo apt-get install -y make` |
 | `java: command not found` ou versão diferente de 21 em `make verify` | JDK ausente/incorreto no host | Instale OpenJDK 21 ou use `make verify-docker` |
@@ -195,6 +251,8 @@ A próxima etapa é o **fluxo transacional vertical da Etapa 1**: cadastro, disp
 | Backend não fica saudável e os logs mostram falha de autenticação no PostgreSQL | O volume já foi inicializado com outras credenciais; a imagem do PostgreSQL aplica usuário/senha somente na primeira criação | Restaure os valores anteriores no `.env`. Se for aceitável descartar os dados locais, remova o volume com `docker compose down -v` e suba novamente |
 | Flyway aponta checksum inválido após editar uma migração já aplicada | Migração aplicada foi alterada | Não edite migração aplicada; crie uma nova versão. Para descartar dados locais descartáveis, remova o volume antes de subir |
 | Download Maven falhou | Sem rede, proxy ou indisponibilidade temporária | Confirme acesso a `repo.maven.apache.org` e execute `make verify` novamente |
+| `npm ci` falhou no build do frontend | Sem acesso temporário ao npm registry ou lockfile divergente | Verifique acesso a `registry.npmjs.org`; atualize o lockfile com `npm install --package-lock-only` apenas ao mudar dependências |
+| Logo após retomar o WSL, `make health` ou `make health-web` falha com conexão recusada | Os contêineres estão em `health: starting` enquanto o ambiente é retomado | Execute `make up` (que aguarda `--wait`) e repita `make health` / `make health-web` |
 
 Para inspecionar a aplicação sem apagar nada:
 

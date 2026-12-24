@@ -7,6 +7,10 @@
 # Build Java
 backend/target/
 
+# Build frontend
+frontend/dist/
+frontend/coverage/
+
 # IDEs e sistemas operacionais
 .idea/
 .vscode/
