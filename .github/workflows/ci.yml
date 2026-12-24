@@ -34,6 +34,25 @@ jobs:
           cache: maven
           cache-dependency-path: backend/pom.xml
 
+      - name: Cache do Maven Wrapper
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.m2/wrapper
+          key: maven-wrapper-${{ runner.os }}-${{ hashFiles('backend/.mvn/wrapper/maven-wrapper.properties') }}
+          restore-keys: |
+            maven-wrapper-${{ runner.os }}-
+
+      - name: Preparar Maven Wrapper
+        run: |
+          for attempt in 1 2 3; do
+            if ./mvnw --batch-mode --version; then
+              exit 0
+            fi
+            echo "Falha ao preparar o Maven Wrapper (tentativa $attempt); repetindo após $((attempt * 15)) s."
+            sleep $((attempt * 15))
+          done
+          ./mvnw --batch-mode --version
+
       - name: Executar Maven Wrapper com verify
         run: ./mvnw --batch-mode --no-transfer-progress verify
 

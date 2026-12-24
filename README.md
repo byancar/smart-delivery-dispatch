@@ -147,6 +147,8 @@ Esse alvo executa o mesmo Maven Wrapper dentro da imagem fixada `maven:3.9.16-ec
 
 A CI em [.github/workflows/ci.yml](.github/workflows/ci.yml) foi validada localmente com `actionlint 1.7.7` e está verde na execução [51674439223](https://github.com/byancar/smart-delivery-dispatch/actions/runs/51674439223), no commit `250bd1c`, com os jobs **Backend com Java 21** e **Frontend React com Node 24** aprovados.
 
+O job de backend usa cache de `~/.m2/wrapper` com `actions/cache` fixada por SHA e tenta preparar o Maven Wrapper até três vezes, com backoff, antes do `verify`. Essa proteção absorve respostas transitórias `429` do Maven Central sem mascarar falhas dos testes: se o download continuar indisponível, a etapa de preparo falha explicitamente.
+
 Para rodar as verificações de backend e frontend em sequência:
 
 ```bash
