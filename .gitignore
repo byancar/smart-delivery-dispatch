@@ -1,0 +1,18 @@
+# Segredos e overrides locais
+.env
+.env.*
+!.env.example
+
+# Build Java
+backend/target/
+
+# IDEs e sistemas operacionais
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+
+# Logs e dependências futuras do frontend/simulador
+*.log
+node_modules/
