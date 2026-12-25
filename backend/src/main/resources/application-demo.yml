@@ -5,6 +5,7 @@ dispatch:
   demo:
     poll-ms: ${DEMO_POLL_MS:1000}
     offer-seconds: ${DEMO_OFFER_SECONDS:20}
+    parallel-offers: ${DEMO_PARALLEL_OFFERS:1}
 
 springdoc:
   api-docs:

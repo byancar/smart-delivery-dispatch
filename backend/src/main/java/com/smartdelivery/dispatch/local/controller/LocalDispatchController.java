@@ -1,4 +1,14 @@
-package com.smartdelivery.dispatch.local;
+package com.smartdelivery.dispatch.local.controller;
+
+import com.smartdelivery.dispatch.local.model.DispatchModels.CreateDelivery;
+import com.smartdelivery.dispatch.local.model.DispatchModels.DeliveryAction;
+import com.smartdelivery.dispatch.local.model.DispatchModels.OfferAction;
+import com.smartdelivery.dispatch.local.model.DispatchModels.Point;
+import com.smartdelivery.dispatch.local.model.DispatchModels.RequiredVehicle;
+import com.smartdelivery.dispatch.local.model.DispatchModels.Vehicle;
+import com.smartdelivery.dispatch.local.service.LocalDispatchService;
+import com.smartdelivery.dispatch.local.service.LocalDispatchService.CommandResult;
+import com.smartdelivery.dispatch.local.service.LocalIdentity;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import io.swagger.v3.oas.annotations.enums.SecuritySchemeType;
@@ -33,23 +43,23 @@ class LocalDispatchController {
         this.dispatch = dispatch;
     }
 
-    enum Vehicle { BICYCLE, MOTORCYCLE, CAR }
-    enum RequiredVehicle { ANY, BICYCLE, MOTORCYCLE, CAR }
-    enum OfferAction { ACCEPT, REJECT }
-    enum DeliveryAction { WITHDRAW, PICKUP, COMPLETE, CANCEL }
     record Registration(@NotNull Vehicle vehicle,
             @NotNull @Pattern(regexp = "[A-Za-z0-9_-]{32,128}") String token) {}
     record Availability(@NotNull Boolean online) {}
-    record Point(@NotNull @DecimalMin("-90") @DecimalMax("90") Double lat,
+    record PointRequest(@NotNull @DecimalMin("-90") @DecimalMax("90") Double lat,
             @NotNull @DecimalMin("-180") @DecimalMax("180") Double lon) {}
-    record CreateDelivery(@NotNull UUID orderId, @Valid @NotNull Point pickup,
-            @Valid @NotNull Point dropoff, @NotNull OffsetDateTime readyAt,
+    record DeliveryRequest(@NotNull UUID orderId, @Valid @NotNull PointRequest pickup,
+            @Valid @NotNull PointRequest dropoff, @NotNull OffsetDateTime readyAt,
             RequiredVehicle requiredVehicle) {
-        CreateDelivery {
+        DeliveryRequest {
             if (requiredVehicle == null) {
                 requiredVehicle = RequiredVehicle.ANY;
             }
         }
+    }
+
+    private ResponseEntity<JsonNode> respond(CommandResult result) {
+        return ResponseEntity.status(result.status()).body(result.body());
     }
 
     @PostMapping("/drivers")
@@ -57,28 +67,32 @@ class LocalDispatchController {
     ResponseEntity<JsonNode> register(@RequestHeader(name = AUTH, required = false) String auth,
             @RequestHeader(KEY) String key, @Valid @RequestBody Registration body) {
         var actor = identity.authenticate(auth);
-        actor.requireOperator(true);
-        return dispatch.command(actor, "register", key, body, HttpStatus.CREATED,
-                () -> dispatch.register(body.vehicle(), identity.driverCredentialHash(body.token())));
+        identity.requireRole(actor, true);
+        return respond(dispatch.command(actor, "register", key, body, HttpStatus.CREATED.value(),
+                () -> dispatch.register(body.vehicle(), identity.driverCredentialHash(body.token()))));
     }
 
     @PutMapping("/drivers/me/availability")
     ResponseEntity<JsonNode> availability(@RequestHeader(name = AUTH, required = false) String auth,
             @RequestHeader(KEY) String key, @Valid @RequestBody Availability body) {
         var actor = identity.authenticate(auth);
-        actor.requireOperator(false);
-        return dispatch.command(actor, "availability", key, body, HttpStatus.OK,
-                () -> dispatch.availability(actor.id(), body.online()));
+        identity.requireRole(actor, false);
+        return respond(dispatch.command(actor, "availability", key, body, HttpStatus.OK.value(),
+                () -> dispatch.availability(actor.id(), body.online())));
     }
 
     @PostMapping("/deliveries")
     @ResponseStatus(HttpStatus.CREATED)
     ResponseEntity<JsonNode> create(@RequestHeader(name = AUTH, required = false) String auth,
-            @RequestHeader(KEY) String key, @Valid @RequestBody CreateDelivery body) {
+            @RequestHeader(KEY) String key, @Valid @RequestBody DeliveryRequest body) {
         var actor = identity.authenticate(auth);
-        actor.requireOperator(true);
-        return dispatch.command(actor, "createDelivery", key, body, HttpStatus.CREATED,
-                () -> dispatch.create(body, actor.id()));
+        identity.requireRole(actor, true);
+        var input = new CreateDelivery(body.orderId(),
+                new Point(body.pickup().lat(), body.pickup().lon()),
+                new Point(body.dropoff().lat(), body.dropoff().lon()),
+                body.readyAt(), body.requiredVehicle());
+        return respond(dispatch.command(actor, "createDelivery", key, input, HttpStatus.CREATED.value(),
+                () -> dispatch.create(input, actor.id())));
     }
 
     @GetMapping("/deliveries/{id}")
@@ -89,7 +103,7 @@ class LocalDispatchController {
     @GetMapping("/drivers/me/offers")
     Object offers(@RequestHeader(name = AUTH, required = false) String auth) {
         var actor = identity.authenticate(auth);
-        actor.requireOperator(false);
+        identity.requireRole(actor, false);
         return dispatch.offers(actor.id());
     }
 
@@ -97,9 +111,9 @@ class LocalDispatchController {
     ResponseEntity<JsonNode> decide(@RequestHeader(name = AUTH, required = false) String auth,
             @RequestHeader(KEY) String key, @PathVariable UUID id, @PathVariable String action) {
         var actor = identity.authenticate(auth);
-        actor.requireOperator(false);
-        return dispatch.command(actor, action, key, id, HttpStatus.OK,
-                () -> dispatch.decide(id, actor, OfferAction.valueOf(action.toUpperCase(java.util.Locale.ROOT))));
+        identity.requireRole(actor, false);
+        return respond(dispatch.command(actor, action, key, id, HttpStatus.OK.value(),
+                () -> dispatch.decide(id, actor, OfferAction.valueOf(action.toUpperCase(java.util.Locale.ROOT)))));
     }
 
     @PostMapping("/deliveries/{id}/{action:withdraw|pickup|complete|cancel}")
@@ -107,8 +121,8 @@ class LocalDispatchController {
             @RequestHeader(KEY) String key, @PathVariable UUID id, @PathVariable String action) {
         var actor = identity.authenticate(auth);
         var transition = DeliveryAction.valueOf(action.toUpperCase(java.util.Locale.ROOT));
-        actor.requireOperator(transition == DeliveryAction.CANCEL);
-        return dispatch.command(actor, action, key, id, HttpStatus.OK,
-                () -> dispatch.transition(id, actor, transition));
+        identity.requireRole(actor, transition == DeliveryAction.CANCEL);
+        return respond(dispatch.command(actor, action, key, id, HttpStatus.OK.value(),
+                () -> dispatch.transition(id, actor, transition)));
     }
 }

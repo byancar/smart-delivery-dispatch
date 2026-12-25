@@ -1,0 +1,19 @@
+# ADR 0004 — Dispatch deadlines and parallel offers
+
+## Context
+
+Local dispatch needs to recover deadlines after restarts and resolve competing decisions across backend processes. The PostgreSQL schema already contains assignment constraints, offer rounds, and a persisted next attempt.
+
+## Decision
+
+A worker claims up to 16 due deliveries per poll using `FOR UPDATE SKIP LOCKED`. Each claim and its changes run in a separate transaction. A round issues one offer by default and up to three when configured. Offers in the same round share a deadline. A rejection keeps the earliest pending sibling deadline, or schedules immediate processing when all siblings are terminal.
+
+Acceptance locks the delivery, the driver, and then the offer. The conditional update checks `clock_timestamp()` after the locks. The first valid acceptance assigns the delivery and cancels pending siblings in one transaction. The driver lock serializes availability and capacity checks across deliveries. The existing partial unique indexes enforce the final constraints in PostgreSQL.
+
+## Alternative
+
+An in-memory deadline queue would require rebuilding timers after a restart and coordinating ownership across processes. A transaction that locks an entire batch would hold unrelated delivery locks until the slowest item completes.
+
+## Consequences
+
+The worker can recover directly from PostgreSQL after all backend processes stop. Each claimed delivery commits independently. The initial selector orders eligible drivers by UUID. Several deliveries may offer work to the same driver, and capacity is enforced at acceptance. Geographic ranking and a bounded search window are planned for Stage 3.

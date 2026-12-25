@@ -1,4 +1,6 @@
-package com.smartdelivery.dispatch.local;
+package com.smartdelivery.dispatch.local.controller;
+
+import com.smartdelivery.dispatch.local.model.DispatchFailure;
 
 import java.util.UUID;
 import org.springframework.dao.DuplicateKeyException;
@@ -18,11 +20,19 @@ class LocalDispatchErrors {
 
     @ExceptionHandler(DispatchFailure.class)
     ResponseEntity<ErrorBody> domain(DispatchFailure error) {
-        var response = ResponseEntity.status(error.status);
-        if (error.status == HttpStatus.UNAUTHORIZED) {
+        HttpStatus status = switch (error.kind()) {
+            case INVALID -> HttpStatus.BAD_REQUEST;
+            case UNAUTHORIZED -> HttpStatus.UNAUTHORIZED;
+            case FORBIDDEN -> HttpStatus.FORBIDDEN;
+            case MISSING -> HttpStatus.NOT_FOUND;
+            case CONFLICT -> HttpStatus.CONFLICT;
+            case EXPIRED -> HttpStatus.GONE;
+        };
+        var response = ResponseEntity.status(status);
+        if (status == HttpStatus.UNAUTHORIZED) {
             response.header(HttpHeaders.WWW_AUTHENTICATE, "Bearer");
         }
-        return response.body(body(error.code, error.getMessage()));
+        return response.body(body(error.code(), error.getMessage()));
     }
 
     @ExceptionHandler({ServletRequestBindingException.class, MethodArgumentNotValidException.class,
