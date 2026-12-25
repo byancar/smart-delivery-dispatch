@@ -1,21 +1,19 @@
-# ADR 0003 — Despacho transacional no perfil demo
+# ADR 0003 — Transactional dispatch in the demo profile
 
-[English](0003-demo-dispatch.en.md)
+## Context
 
-## Contexto
+Stage 1 needs to issue an offer and resume the workflow after a restart. Geographic location and parallel offers arrive in later stages.
 
-A Etapa 1 precisa distribuir uma oferta e recuperar o fluxo após reinício. A posição geográfica e o processamento paralelo serão introduzidos em etapas posteriores.
+## Decision
 
-## Decisão
+Persist the next deadline in PostgreSQL and process one eligible delivery per worker transaction in the `demo` profile. The initial selector uses UUID order and picks the first online driver with an eligible vehicle and no active delivery. Acceptance locks the delivery, driver and offer in that order, then checks the database clock during the update.
 
-Gravar o próximo prazo em PostgreSQL e usar um worker do perfil `demo` para processar uma entrega elegível por transação. O seletor inicial usa ordenação por UUID e escolhe o primeiro entregador online com veículo adequado e sem entrega ativa. Cada aceite bloqueia entrega, entregador e oferta nessa ordem e verifica o relógio do banco na atualização.
+The operator credential comes from the environment. The operator generates each driver's credential at registration and the server binds its hash to the assigned driver ID. The request hash and idempotent response commit alongside the business changes.
 
-A credencial do operador vem do ambiente. A credencial de cada entregador é gerada por quem o cadastra e vinculada ao ID no servidor por um hash. O hash do comando e a resposta idempotente ficam na mesma transação que as alterações de negócio.
+## Alternative
 
-## Alternativa
+An in-memory timer would simplify scheduling and would need to reconstruct deadlines from the database at startup. Selecting the candidate during delivery creation would couple dispatch to the incoming order and leave deliveries created with all drivers offline without a first offer.
 
-Um agendador mantido em memória simplificaria o disparo, mas precisaria reconstruir todos os prazos a partir do banco na partida. Selecionar candidato durante a criação acoplaria o despacho ao pedido e deixaria sem avanço inicial um pedido criado com todos os entregadores offline.
+## Consequence
 
-## Consequência
-
-Entrega, oferta, prazo, histórico, resposta e outbox sobrevivem ao reinício. O perfil processa uma oferta por rodada. Um pedido sem candidatos fica em busca e é reavaliado em cinco segundos. O limite global de busca e a classificação geográfica pertencem às próximas etapas. A API do perfil Compose é publicada em loopback.
+Deliveries, offers, deadlines, history, responses and the outbox survive a restart. The profile creates one offer per round. A delivery without candidates stays in search and is retried in five seconds. The global search limit and geographic ranking belong to later stages. Compose publishes the profile API on loopback.

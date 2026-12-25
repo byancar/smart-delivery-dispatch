@@ -6,11 +6,11 @@ services:
     restart: unless-stopped
     command: ["postgres", "-c", "timezone=UTC"]
     environment:
-      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB ausente no .env}
-      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER ausente no .env}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD ausente no .env}
+      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB is missing from .env}
+      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER is missing from .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is missing from .env}
     ports:
-      - "127.0.0.1:${POSTGRES_PORT:?POSTGRES_PORT ausente no .env}:5432"
+      - "127.0.0.1:${POSTGRES_PORT:?POSTGRES_PORT is missing from .env}:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
     healthcheck:
@@ -27,15 +27,15 @@ services:
     image: smart-delivery-dispatch-backend:local
     restart: unless-stopped
     environment:
-      DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:?POSTGRES_DB ausente no .env}
-      DB_USER: ${POSTGRES_USER:?POSTGRES_USER ausente no .env}
-      DB_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD ausente no .env}
+      DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:?POSTGRES_DB is missing from .env}
+      DB_USER: ${POSTGRES_USER:?POSTGRES_USER is missing from .env}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is missing from .env}
       TZ: UTC
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-default}
       DEMO_OPERATOR_TOKEN: ${DEMO_OPERATOR_TOKEN:-}
       DEMO_BIND_ADDRESS: 0.0.0.0
     ports:
-      - "127.0.0.1:${APP_PORT:?APP_PORT ausente no .env}:8080"
+      - "127.0.0.1:${APP_PORT:?APP_PORT is missing from .env}:8080"
     depends_on:
       postgres:
         condition: service_healthy

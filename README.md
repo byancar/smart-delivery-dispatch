@@ -4,11 +4,11 @@
 
 [English](README.en.md)
 
-Backend de distribuição de entregas em Java 21 com PostgreSQL e protótipo mobile React. A **Etapa 1 — Fluxo transacional vertical** introduz o cadastro, a oferta persistida e o ciclo de entrega. Siga o [roteiro HTTP em português](docs/demo.md) para ativar o perfil local, completar um pedido e testar o replay após reinício.
+Backend de distribuição de entregas em Java 21 com PostgreSQL e protótipo mobile React. A **Etapa 1 — Fluxo transacional vertical** introduz o cadastro, a oferta persistida e o ciclo de entrega. Siga o [roteiro HTTP em inglês](docs/demo.md) para ativar o perfil local, completar um pedido e testar o replay após reinício.
 
 O Compose padrão oferece os health checks e o protótipo mobile. O fluxo de negócio está disponível no perfil `demo`.
 
-<img src="docs/images/mobile-preview.png" alt="Prévia do app mobile simulado: oferta da Cantina da Praça com contagem regressiva, mapa ilustrativo e botões Recusar e Aceitar" width="320" />
+<img src="docs/images/mobile-preview.png" alt="Prévia do app mobile simulado: oferta da Cantina da Praça com contagem regressiva, mapa ilustrativo e botões Decline e Accept" width="320" />
 
 ## Pré-requisitos
 
@@ -94,7 +94,7 @@ O diretório [frontend/](frontend/) contém um protótipo de aplicativo de entre
 - no desktop, a interface aparece em uma moldura de telefone; em viewport de até 520 px, ocupa a tela inteira, sem rolagem horizontal;
 - inclui status bar e notch simulados, disponibilidade online/offline, mapa ilustrativo em SVG, oferta com contagem regressiva de 20 s, aceite, recusa, expiração, confirmação de retirada, conclusão da entrega e abas de ofertas, ganhos e perfil;
 - todo o estado é **local e em memória** no React; o mapa é desenhado em SVG e não usa tiles, GPS, Leaflet, SSE ou chamadas à API no protótipo;
-- os dados exibidos são fictícios e identificados como “Dados simulados” na própria interface. Nenhum pedido real é criado ou alterado.
+- os dados exibidos são fictícios e identificados como “Simulated data” na própria interface. Nenhum pedido real é criado ou alterado.
 
 O bundle estático é gerado por Vite e servido por Nginx em um contêiner separado, com health check próprio em `/healthz` e cabeçalhos básicos de segurança (`nosniff`, `DENY`, `no-referrer`). As imagens estão fixadas em `node:24.15.0-alpine3.22` (build) e `nginx:1.30.9-alpine3.24` (runtime).
 
@@ -106,7 +106,7 @@ make verify-web
 
 Esse alvo executa `npm ci --no-audit --no-fund && npm test && npm run build` na imagem Node fixada, usando volumes nomeados para `node_modules` e cache do npm. A verificação local observou `Test Files 1 passed (1)`, `Tests 6 passed (6)` e build de produção concluído com Vite 8.4.6. Os seis testes em [App.test.tsx](frontend/src/App.test.tsx) cobrem a oferta pendente, o fluxo aceite → retirada → conclusão, recusa, pausa/retomada offline, expiração pelo contador e navegação entre abas.
 
-O serviço `frontend` no [compose.yaml](compose.yaml) só inicia depois que o backend fica saudável. O protótipo ainda não consome a API; essa dependência existe para preparar a integração das próximas etapas. A decisão está registrada em [docs/adr/0002-bootstrap-frontend-mobile.md](docs/adr/0002-bootstrap-frontend-mobile.md).
+O serviço `frontend` no [compose.yaml](compose.yaml) só inicia depois que o backend fica saudável. O protótipo ainda não consome a API; essa dependência existe para preparar a integração das próximas etapas. A decisão está registrada em [docs/adr/0002-mobile-prototype.md](docs/adr/0002-mobile-prototype.md).
 
 ## Health checks
 
@@ -147,7 +147,7 @@ make verify-docker
 
 Esse alvo executa o mesmo Maven Wrapper dentro da imagem fixada `maven:3.9.16-eclipse-temurin-21`, monta o socket do Docker e configura o acesso do Testcontainers ao host. Requer apenas Docker e Make no WSL.
 
-A CI em [.github/workflows/ci.yml](.github/workflows/ci.yml) foi validada localmente com `actionlint 1.7.7` e está verde na execução [51674439223](https://github.com/byancar/smart-delivery-dispatch/actions/runs/51674439223), no commit `250bd1c`, com os jobs **Backend com Java 21** e **Frontend React com Node 24** aprovados.
+A CI em [.github/workflows/ci.yml](.github/workflows/ci.yml) foi validada localmente com `actionlint 1.7.7` e está verde na execução [51674439223](https://github.com/byancar/smart-delivery-dispatch/actions/runs/51674439223), no commit `250bd1c`, com os jobs **Backend with Java 21** e **React frontend with Node 24** aprovados.
 
 O job de backend usa cache de `~/.m2/wrapper` com `actions/cache` fixada por SHA e tenta preparar o Maven Wrapper até três vezes, com backoff, antes do `verify`. Essa proteção absorve respostas transitórias `429` do Maven Central sem mascarar falhas dos testes: se o download continuar indisponível, a etapa de preparo falha explicitamente.
 
@@ -159,7 +159,7 @@ Para rodar as verificações de backend e frontend em sequência:
 make verify-all
 ```
 
-O job `Frontend React com Node 24` da CI usa o mesmo `.nvmrc`, executa `npm ci`, `npm test` e `npm run build`. Os jobs de backend e frontend são independentes; a validação local do workflow também passou pelo `actionlint`.
+O job `React frontend with Node 24` da CI usa o mesmo `.nvmrc`, executa `npm ci`, `npm test` e `npm run build`. Os jobs de backend e frontend são independentes; a validação local do workflow também passou pelo `actionlint`.
 
 Um clone limpo do remoto nesse commit, sem `.env` e sem o guia externo, executou `make up` (três contêineres saudáveis, `make health` e `make health-web`) e `make verify-all` (4 testes de backend + 6 testes de frontend) com sucesso.
 
@@ -205,7 +205,7 @@ Para apagar os dados locais de propósito, seria necessário `docker compose dow
 | `backend/` | API Spring Boot, migrações Flyway e testes com PostgreSQL |
 | `frontend/` | Protótipo mobile React |
 | `scripts/demo.py` | Roteiro HTTP do fluxo transacional |
-| `docs/` | Roteiros, diário e decisões de arquitetura em português e inglês |
+| `docs/` | Roteiros, diário e decisões de arquitetura em inglês |
 | `compose.yaml` | PostgreSQL, backend e frontend para execução local |
 
 ## Estado do projeto

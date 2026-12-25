@@ -14,37 +14,37 @@ WEB_PORT ?= 8089
 
 .PHONY: help env up down ps logs health health-web build build-backend build-frontend verify verify-docker verify-web verify-all
 
-help: ## Lista os comandos disponíveis
-	@echo "Smart Delivery Dispatch — comandos:"
-	@echo "  make up            Cria .env se faltar, constrói as imagens e sobe Postgres + backend + frontend"
-	@echo "  make down          Para e remove contêineres/rede; preserva o volume do PostgreSQL"
-	@echo "  make ps            Mostra o estado dos contêineres"
-	@echo "  make logs          Acompanha os logs"
-	@echo "  make health        Consulta http://127.0.0.1:$(APP_PORT)/actuator/health"
-	@echo "  make health-web    Consulta http://127.0.0.1:$(WEB_PORT)/healthz"
-	@echo "  make build         Constrói as imagens do backend e do frontend"
-	@echo "  make build-backend Constrói somente a imagem do backend"
-	@echo "  make build-frontend Constrói somente a imagem do frontend"
-	@echo "  make verify        Executa ./mvnw verify no WSL/host (requer JDK 21 e Docker)"
-	@echo "  make verify-docker Executa o Maven Wrapper com verify em contêiner (requer somente Docker)"
-	@echo "  make verify-web    Executa testes e build do frontend em contêiner Node"
-	@echo "  make verify-all    Executa make verify e make verify-web"
+help: ## List available commands
+	@echo "Smart Delivery Dispatch commands:"
+	@echo "  make up            Create .env if missing, build images, and start PostgreSQL, backend, and frontend"
+	@echo "  make down          Stop and remove containers and network while preserving PostgreSQL data"
+	@echo "  make ps            Show container status"
+	@echo "  make logs          Follow logs"
+	@echo "  make health        Check http://127.0.0.1:$(APP_PORT)/actuator/health"
+	@echo "  make health-web    Check http://127.0.0.1:$(WEB_PORT)/healthz"
+	@echo "  make build         Build backend and frontend images"
+	@echo "  make build-backend Build the backend image"
+	@echo "  make build-frontend Build the frontend image"
+	@echo "  make verify        Run ./mvnw verify on the host or WSL (requires JDK 21 and Docker)"
+	@echo "  make verify-docker Run Maven Wrapper verify in a Docker container"
+	@echo "  make verify-web    Test and build the frontend in a Node container"
+	@echo "  make verify-all    Run make verify and make verify-web"
 
-env: .env ## Garante o arquivo .env local
+env: .env ## Ensure local .env exists
 	@true
 
 .env:
 	@cp .env.example .env
-	@echo "Criado .env a partir de .env.example (arquivo ignorado pelo Git)."
+	@echo "Created .env from .env.example. Git ignores this file."
 
 up: .env
 	$(COMPOSE) up -d --build --wait --wait-timeout 180
 	@echo "API: http://127.0.0.1:$(APP_PORT)/actuator/health"
-	@echo "App mobile: http://127.0.0.1:$(WEB_PORT)"
+	@echo "Mobile app: http://127.0.0.1:$(WEB_PORT)"
 
 down: .env
 	$(COMPOSE) down
-	@echo "Contêineres e rede removidos; o volume smart-delivery-dispatch-postgres-data foi preservado."
+	@echo "Removed the containers and network. Preserved the smart-delivery-dispatch-postgres-data volume."
 
 ps: .env
 	$(COMPOSE) ps

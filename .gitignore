@@ -1,23 +1,23 @@
-# Segredos e overrides locais
+# Local secrets and overrides
 .env
 .env.*
 !.env.example
 /smart-delivery-dispatch.md
 
-# Build Java
+# Java build
 backend/target/
 
-# Build frontend
+# Frontend build
 frontend/dist/
 frontend/coverage/
 
-# IDEs e sistemas operacionais
+# IDE and operating system files
 .idea/
 .vscode/
 *.iml
 .DS_Store
 Thumbs.db
 
-# Logs e dependências futuras do frontend/simulador
+# Logs and frontend or simulator dependencies
 *.log
 node_modules/

@@ -2,9 +2,9 @@
 
 [Português](README.md)
 
-A Java 21 delivery dispatch backend with PostgreSQL and a React mobile prototype. [Stage 1](docs/progress.en.md) adds the transactional delivery flow. The default Compose stack provides the health endpoints and simulated mobile UI. Enable the local `demo` profile for the business API.
+A Java 21 delivery dispatch backend with PostgreSQL and a React mobile prototype. [Stage 1](docs/progress.md) adds the transactional delivery flow. The default Compose stack provides the health endpoints and simulated mobile UI. Enable the local `demo` profile for the business API.
 
-<img src="docs/images/mobile-preview.png" alt="Simulated mobile offer, countdown, map and accept and reject buttons" width="320" />
+<img src="docs/images/mobile-preview.png" alt="Simulated mobile offer, countdown, map and accept and decline buttons" width="320" />
 
 ## Start and stop
 
@@ -36,7 +36,7 @@ Set `APP_PORT`, `WEB_PORT` or `POSTGRES_PORT` in `.env` if a port is busy. If st
 
 ## Delivery workflow
 
-The [HTTP walkthrough](docs/demo.en.md) registers a driver, creates a synthetic São Paulo order, accepts the persisted offer, confirms pickup, completes the delivery, restarts the backend and replays completion. It includes Bash and PowerShell commands. The initial selection uses online status, vehicle and active delivery capacity, with UUID ordering for determinism.
+The [HTTP walkthrough](docs/demo.md) registers a driver, creates a synthetic São Paulo order, accepts the persisted offer, confirms pickup, completes the delivery, restarts the backend and replays completion. It includes Bash and PowerShell commands. The initial selection uses online status, vehicle and active delivery capacity, with UUID ordering for determinism.
 
 The mobile prototype renders a simulated offer, countdown, pickup and completion using in-memory React state. The backend persists the API workflow in PostgreSQL.
 
@@ -49,4 +49,4 @@ make verify-web     # React tests and production build in the pinned Node image
 make verify-all     # backend and frontend checks
 ```
 
-In PowerShell use `wsl.exe -d Ubuntu -- make -C /mnt/c/projeto/smart-delivery-dispatch verify-all`. Integration tests use disposable PostgreSQL containers. See the [progress log](docs/progress.en.md) for observed results and [ADRs](docs/adr/) for design decisions.
+In PowerShell use `wsl.exe -d Ubuntu -- make -C /mnt/c/projeto/smart-delivery-dispatch verify-all`. Integration tests use disposable PostgreSQL containers. See the [progress log](docs/progress.md) for observed results and [ADRs](docs/adr/) for design decisions.

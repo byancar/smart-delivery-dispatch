@@ -1,7 +1,5 @@
 # ADR 0002 — Simulated mobile frontend bootstrap
 
-[Português](0002-bootstrap-frontend-mobile.md)
-
 Accepted on 2026-12-24 as an addition to Stage 0.
 
 ## Context

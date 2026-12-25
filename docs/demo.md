@@ -1,12 +1,10 @@
-# Demonstração transacional
+# Transactional demo
 
-[English](demo.en.md)
+Run the `demo` profile with Compose on loopback. The script registers a synthetic driver and order, then confirms pickup and delivery. With `--restart`, it restarts the backend before replaying completion with the original key. Use a local demo environment with one bicycle driver at a time.
 
-Use o perfil `demo` com o Compose em loopback. O roteiro cria um entregador e um pedido fictícios e confirma a retirada e a entrega. Com `--restart`, também reinicia apenas o backend antes de repetir a conclusão com a mesma chave. Execute em um ambiente local de demonstração com um entregador de bicicleta por vez.
+## Bash on Ubuntu
 
-## Bash no Ubuntu
-
-Na raiz do repositório, com Docker, Make, Python 3 e OpenSSL disponíveis:
+From the repository root with Docker, Make, Python 3 and OpenSSL available:
 
 ```bash
 export SPRING_PROFILES_ACTIVE=demo
@@ -16,18 +14,18 @@ python3 scripts/demo.py --restart
 make down
 ```
 
-Use `--port 18080` se você tiver configurado `APP_PORT=18080`. Gere a credencial uma vez por sessão e conserve a mesma enquanto o backend e o roteiro estiverem em uso. O Compose restringe as portas publicadas a `127.0.0.1`.
+Pass `--port 18080` if you set `APP_PORT=18080`. Generate the credential once per session and retain it while the backend and script are running. Compose publishes the ports on `127.0.0.1`.
 
-## PowerShell no Windows 11
+## PowerShell on Windows 11
 
-Com Docker no Ubuntu, use o comando abaixo e execute o bloco Bash no WSL. `ubuntu` é um atalho opcional no PATH do usuário.
+If Docker runs in Ubuntu, use the following command and run the Bash block inside WSL. `ubuntu` is an optional shortcut on the user PATH.
 
 ```powershell
 Set-Location C:\projeto\smart-delivery-dispatch
 wsl.exe -d Ubuntu
 ```
 
-Com Docker Compose e Python disponíveis diretamente no Windows:
+If Docker Compose and Python are available directly in Windows:
 
 ```powershell
 if (-not (Test-Path .env)) { Copy-Item .env.example .env }
@@ -38,10 +36,10 @@ py -3 scripts/demo.py --restart
 docker compose down
 ```
 
-## API e diagnóstico
+## API and troubleshooting
 
-- O contrato OpenAPI está em `http://127.0.0.1:8088/v3/api-docs`. As operações de negócio usam o prefixo `/api/v1`.
-- Use `Authorization: Bearer <token>`. A credencial do operador cadastra entregadores, cria pedidos, cancela e consulta entregas. O cadastro recebe `vehicle` e um `token` aleatório escolhido pelo operador. Use esse token para disponibilidade, consulta de ofertas, aceite, recusa, desistência, retirada e conclusão. O entregador só consulta suas próprias ofertas e entregas atribuídas a ele.
-- Use `Idempotency-Key` nos comandos. Uma chave tem escopo de ator e operação. Uma repetição devolve o status e o corpo gravados. Reutilizar a chave para outro corpo ou recurso devolve HTTP 409. Uma oferta vencida devolve 410.
-- Sem oferta, confira a saúde da API, a disponibilidade do entregador e a compatibilidade de veículo. Um pedido existente conserva o mesmo ID. Crie um novo `orderId` para cada demonstração.
-- O protótipo mobile mantém sua própria simulação. Rode o roteiro no terminal para acompanhar o estado persistido. O teste de integração confere o histórico e a outbox no PostgreSQL após o reinício.
+- OpenAPI is available at `http://127.0.0.1:8088/v3/api-docs`. Business endpoints use the `/api/v1` prefix.
+- Send `Authorization: Bearer <token>`. The operator credential registers drivers, creates orders, cancels deliveries and reads their status. Registration receives a `vehicle` and a randomly generated `token` chosen by the operator. Send this token when setting driver availability, reading offers, accepting, rejecting, withdrawing, picking up or completing a delivery. Drivers can read their own offers and deliveries assigned to them.
+- Send `Idempotency-Key` with each command. Keys are scoped to the actor and operation. A replay returns the stored status and response. Reusing a key for a different body or resource returns HTTP 409. An expired offer returns 410.
+- If an offer fails to arrive, check API health, driver availability and vehicle compatibility. Existing orders retain their delivery ID. Generate a fresh `orderId` for each demo.
+- The mobile prototype runs its own simulation. Use the terminal script to follow persisted state. The integration test checks PostgreSQL history and outbox after restart.

@@ -1,7 +1,5 @@
 # ADR 0001 — Executable foundation with Spring Boot, PostgreSQL and Compose
 
-[Português](0001-fundacao-executavel.md)
-
 Accepted on 2026-12-24 for Stage 0.
 
 ## Context
