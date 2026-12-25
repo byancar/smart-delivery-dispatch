@@ -3,87 +3,87 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import App from './App';
 
-describe('simulador mobile do entregador', () => {
-  it('mostra o celular com oferta pendente e dados simulados', () => {
+describe('driver mobile simulator', () => {
+  it('shows a pending offer and simulated data in the phone view', () => {
     render(<App />);
 
     expect(
-      screen.getByRole('main', { name: /simulador de celular do entregador/i }),
+      screen.getByRole('main', { name: /driver phone simulator/i }),
     ).toBeInTheDocument();
-    expect(screen.getByText('Dados simulados')).toBeInTheDocument();
+    expect(screen.getByText('Simulated data')).toBeInTheDocument();
     expect(
       screen.getByRole('heading', { level: 2, name: 'Cantina da Praça' }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole('switch', { name: /disponibilidade para ofertas/i }),
+      screen.getByRole('switch', { name: /offer availability/i }),
     ).toHaveAttribute('aria-checked', 'true');
     expect(
-      screen.getByRole('timer', { name: /tempo restante para aceitar a oferta/i }),
+      screen.getByRole('timer', { name: /time left to accept the offer/i }),
     ).toHaveTextContent('00:20');
-    expect(screen.getByRole('button', { name: /aceitar oferta/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /accept offer/i })).toBeInTheDocument();
   });
 
-  it('aceita a oferta e avança a entrega localmente até a conclusão', async () => {
+  it('accepts the offer and completes the simulated delivery', async () => {
     const user = userEvent.setup();
     render(<App />);
 
-    await user.click(screen.getByRole('button', { name: /aceitar oferta/i }));
+    await user.click(screen.getByRole('button', { name: /accept offer/i }));
 
     expect(
-      screen.getByRole('heading', { level: 2, name: /entrega em andamento/i }),
+      screen.getByRole('heading', { level: 2, name: /delivery in progress/i }),
     ).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /aceitar oferta/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /accept offer/i })).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: /confirmar retirada/i }));
+    await user.click(screen.getByRole('button', { name: /confirm pickup/i }));
     expect(
-      screen.getByRole('heading', { level: 2, name: /a caminho do destino/i }),
+      screen.getByRole('heading', { level: 2, name: /on the way to the drop-off/i }),
     ).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: /concluir entrega/i }));
+    await user.click(screen.getByRole('button', { name: /complete delivery/i }));
     expect(
-      screen.getByRole('heading', { level: 2, name: /entrega concluída/i }),
+      screen.getByRole('heading', { level: 2, name: /delivery completed/i }),
     ).toBeInTheDocument();
-    expect(screen.getByText(/foram adicionados aos seus ganhos de hoje/i)).toBeInTheDocument();
+    expect(screen.getByText(/to your earnings today/i)).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: /nova oferta demo/i }));
-    expect(screen.getByRole('button', { name: /aceitar oferta/i })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /new demo offer/i }));
+    expect(screen.getByRole('button', { name: /accept offer/i })).toBeInTheDocument();
   });
 
-  it('recusa a oferta e permite simular uma nova', async () => {
+  it('declines the offer and lets the driver simulate another', async () => {
     const user = userEvent.setup();
     render(<App />);
 
-    await user.click(screen.getByRole('button', { name: /recusar oferta/i }));
+    await user.click(screen.getByRole('button', { name: /decline offer/i }));
 
     expect(
-      screen.getByRole('heading', { level: 2, name: /oferta recusada/i }),
+      screen.getByRole('heading', { level: 2, name: /offer declined/i }),
     ).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /aceitar oferta/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /accept offer/i })).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: /simular nova oferta/i }));
-    expect(screen.getByRole('button', { name: /aceitar oferta/i })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /simulate another offer/i }));
+    expect(screen.getByRole('button', { name: /accept offer/i })).toBeInTheDocument();
   });
 
-  it('pausa a oferta quando fica offline e retoma ao voltar', async () => {
+  it('pauses the offer while offline and resumes it when back online', async () => {
     const user = userEvent.setup();
     render(<App />);
     const availability = screen.getByRole('switch', {
-      name: /disponibilidade para ofertas/i,
+      name: /offer availability/i,
     });
 
     await user.click(availability);
 
     expect(availability).toHaveAttribute('aria-checked', 'false');
     expect(
-      screen.getByRole('heading', { level: 2, name: /você está offline/i }),
+      screen.getByRole('heading', { level: 2, name: /you are offline/i }),
     ).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /aceitar oferta/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /accept offer/i })).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: /ficar online/i }));
-    expect(screen.getByRole('button', { name: /aceitar oferta/i })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /go online/i }));
+    expect(screen.getByRole('button', { name: /accept offer/i })).toBeInTheDocument();
   });
 
-  it('expira a oferta quando o contador chega a zero', async () => {
+  it('expires the offer when the countdown reaches zero', async () => {
     vi.useFakeTimers();
     render(<App />);
 
@@ -94,28 +94,28 @@ describe('simulador mobile do entregador', () => {
     }
 
     expect(
-      screen.getByRole('heading', { level: 2, name: /oferta expirada/i }),
+      screen.getByRole('heading', { level: 2, name: /offer expired/i }),
     ).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /aceitar oferta/i })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /simular nova oferta/i })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /accept offer/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /simulate another offer/i })).toBeInTheDocument();
   });
 
-  it('navega entre as abas do protótipo', async () => {
+  it('navigates between the prototype tabs', async () => {
     const user = userEvent.setup();
     render(<App />);
 
-    await user.click(screen.getByRole('button', { name: 'Ofertas' }));
-    expect(screen.getByRole('heading', { level: 1, name: /ofertas de hoje/i })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Offers' }));
+    expect(screen.getByRole('heading', { level: 1, name: /today’s offers/i })).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'Ganhos' }));
+    await user.click(screen.getByRole('button', { name: 'Earnings' }));
     expect(
-      screen.getByRole('heading', { level: 1, name: /ganhos de hoje/i }),
+      screen.getByRole('heading', { level: 1, name: /today’s earnings/i }),
     ).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'Perfil' }));
-    expect(screen.getByRole('heading', { level: 1, name: /seu perfil/i })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Profile' }));
+    expect(screen.getByRole('heading', { level: 1, name: /your profile/i })).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'Início' }));
-    expect(screen.getByRole('heading', { level: 1, name: /olá, ana/i })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Home' }));
+    expect(screen.getByRole('heading', { level: 1, name: /hi, ana/i })).toBeInTheDocument();
   });
 });

@@ -2,11 +2,13 @@
 
 [![CI](https://github.com/byancar/smart-delivery-dispatch/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/byancar/smart-delivery-dispatch/actions/workflows/ci.yml)
 
-Backend de distribuição de entregas em Java 21, com PostgreSQL real, e um bootstrap de frontend mobile, executáveis localmente com Docker. Este repositório está na **Etapa 0 — Repositório e execução local** do roteiro de implementação do projeto.
+[English](README.en.md)
 
-> **Escopo atual:** a fundação executável (aplicação, banco, migração, health check, testes, Docker e CI) está pronta, junto com um protótipo visual de app mobile para entregadora. Ainda não existem endpoints de negócio, autenticação, fila de ofertas ou integração entre frontend e API; o fluxo transacional vertical é a Etapa 1. A migração inicial já cria as tabelas e as principais restrições descritas na seção 5 do guia.
+Backend de distribuição de entregas em Java 21 com PostgreSQL e protótipo mobile React. A **Etapa 1 — Fluxo transacional vertical** introduz o cadastro, a oferta persistida e o ciclo de entrega. Siga o [roteiro HTTP em inglês](docs/demo.md) para ativar o perfil local, completar um pedido e testar o replay após reinício.
 
-<img src="docs/images/mobile-preview.png" alt="Prévia do app mobile simulado: oferta da Cantina da Praça com contagem regressiva, mapa ilustrativo e botões Recusar e Aceitar" width="320" />
+O Compose padrão oferece os health checks e o protótipo mobile. O fluxo de negócio está disponível no perfil `demo`.
+
+<img src="docs/images/mobile-preview.png" alt="Prévia do app mobile simulado: oferta da Cantina da Praça com contagem regressiva, mapa ilustrativo e botões Decline e Accept" width="320" />
 
 ## Pré-requisitos
 
@@ -91,8 +93,8 @@ O diretório [frontend/](frontend/) contém um protótipo de aplicativo de entre
 
 - no desktop, a interface aparece em uma moldura de telefone; em viewport de até 520 px, ocupa a tela inteira, sem rolagem horizontal;
 - inclui status bar e notch simulados, disponibilidade online/offline, mapa ilustrativo em SVG, oferta com contagem regressiva de 20 s, aceite, recusa, expiração, confirmação de retirada, conclusão da entrega e abas de ofertas, ganhos e perfil;
-- todo o estado é **local e em memória** no React; o mapa é desenhado em SVG e não usa tiles, GPS, Leaflet, SSE ou chamadas à API nesta etapa;
-- os dados exibidos são fictícios e identificados como “Dados simulados” na própria interface. Nenhum pedido real é criado ou alterado.
+- todo o estado é **local e em memória** no React; o mapa é desenhado em SVG e não usa tiles, GPS, Leaflet, SSE ou chamadas à API no protótipo;
+- os dados exibidos são fictícios e identificados como “Simulated data” na própria interface. Nenhum pedido real é criado ou alterado.
 
 O bundle estático é gerado por Vite e servido por Nginx em um contêiner separado, com health check próprio em `/healthz` e cabeçalhos básicos de segurança (`nosniff`, `DENY`, `no-referrer`). As imagens estão fixadas em `node:24.15.0-alpine3.22` (build) e `nginx:1.30.9-alpine3.24` (runtime).
 
@@ -104,7 +106,7 @@ make verify-web
 
 Esse alvo executa `npm ci --no-audit --no-fund && npm test && npm run build` na imagem Node fixada, usando volumes nomeados para `node_modules` e cache do npm. A verificação local observou `Test Files 1 passed (1)`, `Tests 6 passed (6)` e build de produção concluído com Vite 8.4.6. Os seis testes em [App.test.tsx](frontend/src/App.test.tsx) cobrem a oferta pendente, o fluxo aceite → retirada → conclusão, recusa, pausa/retomada offline, expiração pelo contador e navegação entre abas.
 
-O serviço `frontend` no [compose.yaml](compose.yaml) só inicia depois que o backend fica saudável. O protótipo ainda não consome a API; essa dependência existe para preparar a integração das próximas etapas. A decisão está registrada em [docs/adr/0002-bootstrap-frontend-mobile.md](docs/adr/0002-bootstrap-frontend-mobile.md).
+O serviço `frontend` no [compose.yaml](compose.yaml) só inicia depois que o backend fica saudável. O protótipo ainda não consome a API; essa dependência existe para preparar a integração das próximas etapas. A decisão está registrada em [docs/adr/0002-mobile-prototype.md](docs/adr/0002-mobile-prototype.md).
 
 ## Health checks
 
@@ -130,7 +132,7 @@ make verify
 
 Isso executa `backend/mvnw --batch-mode --no-transfer-progress verify` com Maven Wrapper 3.3.4 (tipo `bin`, `maven-wrapper.jar` versionado) e Maven 3.9.16. Requer JDK 21 e um Docker daemon acessível, pois os testes de integração usam **Testcontainers** para iniciar um PostgreSQL real e descartável. O banco e o volume do Compose não são tocados pelos testes.
 
-Resultado observado na verificação local: `Tests run: 4, Failures: 0, Errors: 0, Skipped: 0` e `BUILD SUCCESS`. Os testes em [ApplicationPlatformIT.java](backend/src/test/java/com/smartdelivery/dispatch/ApplicationPlatformIT.java) cobrem:
+A verificação da Etapa 1 passou com seis testes de integração. Os quatro testes de fundação em [ApplicationPlatformIT.java](backend/src/test/java/com/smartdelivery/dispatch/ApplicationPlatformIT.java) cobrem:
 
 1. health check geral com aplicação e componente `db` em `UP`;
 2. criação das sete tabelas de domínio e dos índices únicos parciais pelo Flyway;
@@ -145,9 +147,11 @@ make verify-docker
 
 Esse alvo executa o mesmo Maven Wrapper dentro da imagem fixada `maven:3.9.16-eclipse-temurin-21`, monta o socket do Docker e configura o acesso do Testcontainers ao host. Requer apenas Docker e Make no WSL.
 
-A CI em [.github/workflows/ci.yml](.github/workflows/ci.yml) foi validada localmente com `actionlint 1.7.7` e está verde na execução [51674439223](https://github.com/byancar/smart-delivery-dispatch/actions/runs/51674439223), no commit `250bd1c`, com os jobs **Backend com Java 21** e **Frontend React com Node 24** aprovados.
+A CI em [.github/workflows/ci.yml](.github/workflows/ci.yml) foi validada localmente com `actionlint 1.7.7` e está verde na execução [51674439223](https://github.com/byancar/smart-delivery-dispatch/actions/runs/51674439223), no commit `250bd1c`, com os jobs **Backend with Java 21** e **React frontend with Node 24** aprovados.
 
 O job de backend usa cache de `~/.m2/wrapper` com `actions/cache` fixada por SHA e tenta preparar o Maven Wrapper até três vezes, com backoff, antes do `verify`. Essa proteção absorve respostas transitórias `429` do Maven Central sem mascarar falhas dos testes: se o download continuar indisponível, a etapa de preparo falha explicitamente.
+
+O teste [LocalDeliveryFlowIT.java](backend/src/test/java/com/smartdelivery/dispatch/LocalDeliveryFlowIT.java) cobre o fluxo HTTP, o reinício, a conclusão idempotente, a recusa, a desistência e o cancelamento.
 
 Para rodar as verificações de backend e frontend em sequência:
 
@@ -155,7 +159,7 @@ Para rodar as verificações de backend e frontend em sequência:
 make verify-all
 ```
 
-O job `Frontend React com Node 24` da CI usa o mesmo `.nvmrc`, executa `npm ci`, `npm test` e `npm run build`. Os jobs de backend e frontend são independentes; a validação local do workflow também passou pelo `actionlint`.
+O job `React frontend with Node 24` da CI usa o mesmo `.nvmrc`, executa `npm ci`, `npm test` e `npm run build`. Os jobs de backend e frontend são independentes; a validação local do workflow também passou pelo `actionlint`.
 
 Um clone limpo do remoto nesse commit, sem `.env` e sem o guia externo, executou `make up` (três contêineres saudáveis, `make health` e `make health-web`) e `make verify-all` (4 testes de backend + 6 testes de frontend) com sucesso.
 
@@ -172,7 +176,7 @@ make health
 
 Para apagar os dados locais de propósito, seria necessário `docker compose down -v` (ou remover o volume). Esse comando é destrutivo e não foi executado nas verificações desta etapa. Para simplesmente parar, use `make down`.
 
-> A Etapa 0 verificou a persistência do volume do PostgreSQL e do histórico do Flyway após `make down` / `make up`. A prova de negócio “reiniciar a aplicação preserva a entrega” pertence à Etapa 1, quando o fluxo de entregas existir.
+> O roteiro HTTP da Etapa 1 reinicia o backend após concluir a entrega e verifica a resposta idempotente e o histórico persistido.
 
 ## Comandos do Makefile
 
@@ -196,54 +200,17 @@ Para apagar os dados locais de propósito, seria necessário `docker compose dow
 
 ## Estrutura do repositório
 
-```text
-.
-├── .env.example
-├── .github/workflows/ci.yml
-├── backend/
-│   ├── .mvn/wrapper/maven-wrapper.properties
-│   ├── .mvn/wrapper/maven-wrapper.jar
-│   ├── Dockerfile
-│   ├── mvnw / mvnw.cmd
-│   ├── pom.xml
-│   └── src/
-│       ├── main/java/com/smartdelivery/dispatch/SmartDeliveryDispatchApplication.java
-│       ├── main/resources/application.yml
-│       ├── main/resources/db/migration/V1__initial_schema.sql
-│       └── test/java/com/smartdelivery/dispatch/ApplicationPlatformIT.java
-├── compose.yaml
-├── docs/
-│   ├── adr/0001-fundacao-executavel.md
-│   ├── adr/0002-bootstrap-frontend-mobile.md
-│   ├── images/mobile-preview.png
-│   └── progress.md
-├── frontend/
-│   ├── .nvmrc
-│   ├── Dockerfile
-│   ├── nginx.conf
-│   ├── package.json / package-lock.json
-│   ├── tsconfig.json / vite.config.ts
-│   ├── index.html
-│   └── src/
-│       ├── App.tsx / App.test.tsx
-│       ├── demoData.ts / icons.tsx / main.tsx / styles.css
-│       └── test/setup.ts
-├── Makefile
-└── README.md
-```
+| Caminho | Conteúdo |
+|---|---|
+| `backend/` | API Spring Boot, migrações Flyway e testes com PostgreSQL |
+| `frontend/` | Protótipo mobile React |
+| `scripts/demo.py` | Roteiro HTTP do fluxo transacional |
+| `docs/` | Roteiros, diário e decisões de arquitetura em inglês |
+| `compose.yaml` | PostgreSQL, backend e frontend para execução local |
 
-As pastas futuras `dashboard/` (painel operacional), `simulator/`, `infra/` e `load-tests/` ainda não existem; serão adicionadas nas etapas correspondentes, sem código vazio ou adaptadores fictícios.
+## Estado do projeto
 
-## O que ainda não está implementado
-
-A Etapa 0 entrega a fundação e o bootstrap visual mobile:
-
-- não há endpoints `/api/v1`, autenticação, idempotência de negócio, ofertas, rodadas ou workers;
-- o frontend não chama a API, não persiste dados, não usa GPS real, Leaflet ou SSE;
-- não há Redis, Kafka, simulador, observabilidade opcional nem testes de carga;
-- não há teste de negócio que dependa de um método vazio ou de resposta fixa.
-
-A próxima etapa é o **fluxo transacional vertical da Etapa 1**: cadastro, disponibilidade, entrega, oferta, aceite, recusa, retirada, conclusão, desistência, cancelamento e histórico, com roteiro HTTP reproduzível. O estado detalhado e as evidências estão em [docs/progress.md](docs/progress.md); as decisões de arquitetura estão em [docs/adr/0001-fundacao-executavel.md](docs/adr/0001-fundacao-executavel.md) e [docs/adr/0002-bootstrap-frontend-mobile.md](docs/adr/0002-bootstrap-frontend-mobile.md).
+A Etapa 1 oferece a API autenticada de cadastro, disponibilidade, ofertas e ciclo de entrega. O perfil demo escolhe um candidato por rodada. A Etapa 2 acrescentará ofertas paralelas configuráveis e a validação de concorrência com duas instâncias. Acompanhe as evidências no [diário de progresso](docs/progress.md) e a escolha do worker no [ADR 0003](docs/adr/0003-demo-dispatch.md).
 
 ## Diagnóstico de falhas comuns
 

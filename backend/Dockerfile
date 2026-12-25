@@ -5,10 +5,9 @@ WORKDIR /workspace
 COPY .mvn .mvn
 COPY mvnw pom.xml ./
 COPY src src
-# A imagem oficial do Maven define MAVEN_CONFIG=/root/.m2. O wrapper tipo bin
-# também o repassa na linha de comando; no RUN com cache do BuildKit isso é
-# interpretado como uma fase do Maven. Removemos a variável só neste comando;
-# o repositório local continua em /root/.m2.
+# The Maven image sets MAVEN_CONFIG=/root/.m2. The binary wrapper passes it
+# as a command-line argument, which Maven interprets as a lifecycle phase.
+# Unset it for this invocation. The local repository stays in /root/.m2.
 RUN --mount=type=cache,target=/root/.m2,sharing=locked \
     env -u MAVEN_CONFIG ./mvnw --batch-mode --no-transfer-progress -Dmaven.test.skip=true package
 

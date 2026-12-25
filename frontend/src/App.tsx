@@ -28,13 +28,13 @@ type DeliveryPhase = 'assigned' | 'picked_up' | 'delivered';
 type IconComponent = ComponentType<SVGProps<SVGSVGElement>>;
 
 const TABS: ReadonlyArray<{ id: TabId; label: string; Icon: IconComponent }> = [
-  { id: 'home', label: 'Início', Icon: HomeIcon },
-  { id: 'offers', label: 'Ofertas', Icon: ReceiptIcon },
-  { id: 'earnings', label: 'Ganhos', Icon: WalletIcon },
-  { id: 'profile', label: 'Perfil', Icon: UserIcon },
+  { id: 'home', label: 'Home', Icon: HomeIcon },
+  { id: 'offers', label: 'Offers', Icon: ReceiptIcon },
+  { id: 'earnings', label: 'Earnings', Icon: WalletIcon },
+  { id: 'profile', label: 'Profile', Icon: UserIcon },
 ];
 
-const DELIVERY_STEPS = ['Aceita', 'Retirada', 'Entrega'] as const;
+const DELIVERY_STEPS = ['Accepted', 'Pickup', 'Delivery'] as const;
 
 function formatCountdown(totalSeconds: number): string {
   return `00:${String(Math.max(0, totalSeconds)).padStart(2, '0')}`;
@@ -86,19 +86,19 @@ export default function App() {
 
   const statusMessage = phase
     ? phase === 'delivered'
-      ? 'Entrega concluída.'
-      : 'Entrega em andamento.'
+      ? 'Delivery completed.'
+      : 'Delivery in progress.'
     : !online && offerState === 'pending'
-      ? 'Você está offline.'
+      ? 'You are offline.'
       : offerState === 'rejected'
-        ? 'Oferta recusada.'
+        ? 'Offer declined.'
         : offerState === 'expired'
-          ? 'Oferta expirada.'
-          : 'Oferta disponível.';
+          ? 'Offer expired.'
+          : 'Offer available.';
 
   return (
     <div className="app-stage">
-      <main className="phone" aria-label="Simulador de celular do entregador">
+      <main className="phone" aria-label="Driver phone simulator">
         <div className="phone-screen">
           <StatusBar />
           <div className="notch" aria-hidden="true" />
@@ -111,7 +111,7 @@ export default function App() {
               </div>
               <div>
                 <p className="brand-name">Smart Delivery</p>
-                <p className="brand-caption">app do entregador</p>
+                <p className="brand-caption">driver app</p>
               </div>
             </div>
             <button
@@ -119,7 +119,7 @@ export default function App() {
               className={`online-switch ${online ? 'is-online' : ''}`}
               role="switch"
               aria-checked={online}
-              aria-label="Disponibilidade para ofertas"
+              aria-label="Offer availability"
               onClick={() => setOnline((current) => !current)}
             >
               <span className="switch-dot" aria-hidden="true" />
@@ -150,7 +150,7 @@ export default function App() {
             {tab === 'profile' && <ProfileView />}
           </div>
 
-          <nav className="tab-bar" aria-label="Navegação principal">
+          <nav className="tab-bar" aria-label="Main navigation">
             {TABS.map(({ id, label, Icon }) => {
               const isActive = tab === id;
               return (
@@ -176,7 +176,7 @@ export default function App() {
           </nav>
         </div>
       </main>
-      <p className="stage-caption">Protótipo local • nenhum pedido real é criado</p>
+      <p className="stage-caption">Local prototype • simulated orders only</p>
     </div>
   );
 }
@@ -218,14 +218,14 @@ function HomeView({
   onGoOnline,
 }: HomeViewProps) {
   return (
-    <section className="home-view" aria-label="Início">
+    <section className="home-view" aria-label="Home">
       <div className="greeting">
         <div>
-          <p className="eyebrow">SÃO PAULO • PROTÓTIPO LOCAL</p>
-          <h1>Olá, {DRIVER.firstName}</h1>
-          <p className="greeting-copy">Pronto para mais uma rota?</p>
+          <p className="eyebrow">SÃO PAULO • LOCAL PROTOTYPE</p>
+          <h1>Hi, {DRIVER.firstName}</h1>
+          <p className="greeting-copy">Ready for another route?</p>
         </div>
-        <span className="demo-chip">Dados simulados</span>
+        <span className="demo-chip">Simulated data</span>
       </div>
 
       <MapPreview />
@@ -246,17 +246,17 @@ function HomeView({
         )}
       </div>
 
-      <dl className="stats-strip" aria-label="Resumo de hoje">
+      <dl className="stats-strip" aria-label="Today's summary">
         <div className="stat">
-          <dt>Hoje</dt>
+          <dt>Today</dt>
           <dd>{DRIVER.earningsToday}</dd>
         </div>
         <div className="stat">
-          <dt>Entregas</dt>
+          <dt>Deliveries</dt>
           <dd>{DRIVER.deliveriesToday}</dd>
         </div>
         <div className="stat">
-          <dt>Avaliação</dt>
+          <dt>Rating</dt>
           <dd>{DRIVER.rating}</dd>
         </div>
       </dl>
@@ -271,7 +271,7 @@ function MapPreview() {
         className="map-art"
         viewBox="0 0 360 190"
         role="img"
-        aria-label="Mapa ilustrativo de São Paulo com uma rota pontilhada entre o entregador e o restaurante"
+        aria-label="Illustrated map of São Paulo with a dotted route from the driver to the restaurant"
       >
         <defs>
           <linearGradient id="map-background" x1="0" y1="0" x2="1" y2="1">
@@ -325,7 +325,7 @@ function MapPreview() {
         </g>
       </svg>
       <span className="map-chip map-chip-left">São Paulo</span>
-      <span className="map-chip map-chip-right">Mapa ilustrativo</span>
+      <span className="map-chip map-chip-right">Illustrated map</span>
     </div>
   );
 }
@@ -343,19 +343,19 @@ function OfferCard({ seconds, onAccept, onReject }: OfferCardProps) {
     <article className="offer-card" aria-labelledby="offer-title">
       <div className="offer-head">
         <div>
-          <p className="badge badge-orange">Nova oferta</p>
+          <p className="badge badge-orange">New offer</p>
           <h2 id="offer-title">{OFFER.restaurant}</h2>
-          <p className="offer-subtitle">Retirada a {OFFER.distanceToPickup} de você</p>
+          <p className="offer-subtitle">Pickup is {OFFER.distanceToPickup} away</p>
         </div>
         <div className="countdown-wrap">
           <span
             className="countdown"
             role="timer"
-            aria-label="Tempo restante para aceitar a oferta"
+            aria-label="Time left to accept the offer"
           >
             {formatCountdown(seconds)}
           </span>
-          <span className="countdown-label">para responder</span>
+          <span className="countdown-label">to respond</span>
         </div>
       </div>
 
@@ -365,7 +365,7 @@ function OfferCard({ seconds, onAccept, onReject }: OfferCardProps) {
             <StoreIcon />
           </span>
           <div>
-            <p className="route-label">Retirada</p>
+            <p className="route-label">Pickup</p>
             <p className="route-value">{OFFER.restaurant}</p>
             <p className="route-address">{OFFER.restaurantAddress}</p>
           </div>
@@ -376,10 +376,10 @@ function OfferCard({ seconds, onAccept, onReject }: OfferCardProps) {
             <MapPinIcon />
           </span>
           <div>
-            <p className="route-label">Entrega para {OFFER.customer}</p>
+            <p className="route-label">Delivery to {OFFER.customer}</p>
             <p className="route-value">{OFFER.dropoffAddress}</p>
             <p className="route-address">
-              {OFFER.tripDistance} • {OFFER.eta} de viagem
+              {OFFER.tripDistance} • {OFFER.eta} trip
             </p>
           </div>
         </div>
@@ -390,7 +390,7 @@ function OfferCard({ seconds, onAccept, onReject }: OfferCardProps) {
       </div>
 
       <div className="offer-total">
-        <span>Você recebe</span>
+        <span>Your payout</span>
         <strong>{OFFER.payout}</strong>
       </div>
 
@@ -398,21 +398,21 @@ function OfferCard({ seconds, onAccept, onReject }: OfferCardProps) {
         <button
           type="button"
           className="button button-secondary"
-          aria-label="Recusar oferta"
+          aria-label="Decline offer"
           onClick={onReject}
         >
-          Recusar
+          Decline
         </button>
         <button
           type="button"
           className="button button-primary"
-          aria-label="Aceitar oferta"
+          aria-label="Accept offer"
           onClick={onAccept}
         >
-          Aceitar
+          Accept
         </button>
       </div>
-      <p className="fine-print">Simulação local • nenhum pedido real é criado.</p>
+      <p className="fine-print">Local simulation • simulated orders only.</p>
     </article>
   );
 }
@@ -423,11 +423,11 @@ function OfflineCard({ onGoOnline }: { onGoOnline: () => void }) {
       <div className="state-icon" aria-hidden="true">
         <ClockIcon />
       </div>
-      <p className="badge badge-muted">Pausa</p>
-      <h2 id="offline-title">Você está offline</h2>
-      <p className="state-copy">Fique online para receber novas ofertas perto de você.</p>
+      <p className="badge badge-muted">Paused</p>
+      <h2 id="offline-title">You are offline</h2>
+      <p className="state-copy">Go online to receive new offers nearby.</p>
       <button type="button" className="button button-primary button-wide" onClick={onGoOnline}>
-        Ficar online
+        Go online
       </button>
     </article>
   );
@@ -446,19 +446,19 @@ function OutcomeCard({
       <div className="state-icon" aria-hidden="true">
         {isRejected ? <NavigationIcon /> : <ClockIcon />}
       </div>
-      <p className="badge badge-muted">{isRejected ? 'Sem problema' : 'Tempo esgotado'}</p>
-      <h2 id="outcome-title">{isRejected ? 'Oferta recusada' : 'Oferta expirada'}</h2>
+      <p className="badge badge-muted">{isRejected ? 'All good' : 'Time is up'}</p>
+      <h2 id="outcome-title">{isRejected ? 'Offer declined' : 'Offer expired'}</h2>
       <p className="state-copy">
         {isRejected
-          ? 'Continuamos buscando um pedido com bom destino para você.'
-          : 'Esse pedido foi redistribuído para outro entregador.'}
+          ? 'We are still looking for offers for you.'
+          : 'This order was offered to another driver.'}
       </p>
       <button
         type="button"
         className="button button-primary button-wide"
         onClick={onRestart}
       >
-        Simular nova oferta
+        Simulate another offer
       </button>
     </article>
   );
@@ -475,17 +475,17 @@ function ActiveDeliveryCard({
 }) {
   const stepIndex = phase === 'assigned' ? 1 : phase === 'picked_up' ? 2 : 3;
   const isDelivered = phase === 'delivered';
-  const badge = isDelivered ? 'Concluído' : phase === 'assigned' ? 'Pedido aceito' : 'Pedido coletado';
+  const badge = isDelivered ? 'Completed' : phase === 'assigned' ? 'Order accepted' : 'Order picked up';
   const title = isDelivered
-    ? 'Entrega concluída'
+    ? 'Delivery completed'
     : phase === 'assigned'
-      ? 'Entrega em andamento'
-      : 'A caminho do destino';
+      ? 'Delivery in progress'
+      : 'On the way to the drop-off';
   const copy = isDelivered
-    ? `Boa, ${DRIVER.firstName}! ${OFFER.payout} foram adicionados aos seus ganhos de hoje.`
+    ? `Nice, ${DRIVER.firstName}! We added ${OFFER.payout} to your earnings today.`
     : phase === 'assigned'
-      ? `Retire o pedido em ${OFFER.restaurant}.`
-      : `Entregue em ${OFFER.dropoffAddress}.`;
+      ? `Pick up the order at ${OFFER.restaurant}.`
+      : `Deliver to ${OFFER.dropoffAddress}.`;
 
   return (
     <article className={`active-card ${isDelivered ? 'is-delivered' : ''}`} aria-labelledby="active-title">
@@ -501,7 +501,7 @@ function ActiveDeliveryCard({
         )}
       </div>
 
-      <ol className="stepper" aria-label="Progresso da entrega">
+      <ol className="stepper" aria-label="Delivery progress">
         {DELIVERY_STEPS.map((step, index) => {
           const className = index < stepIndex ? 'is-done' : index === stepIndex ? 'is-current' : '';
           return (
@@ -522,7 +522,7 @@ function ActiveDeliveryCard({
           <StoreIcon />
         </span>
         <div>
-          <p className="route-label">Retirada</p>
+          <p className="route-label">Pickup</p>
           <p className="route-value">{OFFER.restaurant}</p>
         </div>
       </div>
@@ -531,18 +531,18 @@ function ActiveDeliveryCard({
           <MapPinIcon />
         </span>
         <div>
-          <p className="route-label">Entrega para {OFFER.customer}</p>
+          <p className="route-label">Delivery to {OFFER.customer}</p>
           <p className="route-value">{OFFER.dropoffAddress}</p>
         </div>
       </div>
 
       {isDelivered ? (
         <button type="button" className="button button-primary button-wide" onClick={onRestart}>
-          Nova oferta demo
+          New demo offer
         </button>
       ) : (
         <button type="button" className="button button-primary button-wide" onClick={onAdvance}>
-          {phase === 'assigned' ? 'Confirmar retirada' : 'Concluir entrega'}
+          {phase === 'assigned' ? 'Confirm pickup' : 'Complete delivery'}
         </button>
       )}
     </article>
@@ -554,10 +554,10 @@ function OffersView() {
     <section className="tab-view" aria-labelledby="offers-heading">
       <div className="view-heading">
         <div>
-          <p className="eyebrow">HISTÓRICO SIMULADO</p>
-          <h1 id="offers-heading">Ofertas de hoje</h1>
+          <p className="eyebrow">SIMULATED HISTORY</p>
+          <h1 id="offers-heading">Today’s offers</h1>
         </div>
-        <span className="demo-chip">Dados simulados</span>
+        <span className="demo-chip">Simulated data</span>
       </div>
       <div className="history-list">
         {OFFER_HISTORY.map((item) => (
@@ -577,7 +577,7 @@ function OffersView() {
         ))}
       </div>
       <p className="fine-print">
-        Esta lista é uma demonstração visual; a API de ofertas ainda não está conectada.
+        This list shows simulated offer history.
       </p>
     </section>
   );
@@ -588,20 +588,20 @@ function EarningsView() {
     <section className="tab-view" aria-labelledby="earnings-heading">
       <div className="view-heading">
         <div>
-          <p className="eyebrow">QUINTA-FEIRA • SÃO PAULO</p>
-          <h1 id="earnings-heading">Ganhos de hoje</h1>
+          <p className="eyebrow">THURSDAY • SÃO PAULO</p>
+          <h1 id="earnings-heading">Today’s earnings</h1>
         </div>
-        <span className="demo-chip">Dados simulados</span>
+        <span className="demo-chip">Simulated data</span>
       </div>
 
       <div className="earnings-hero">
-        <p>Total recebido</p>
+        <p>Total earned</p>
         <strong>{DRIVER.earningsToday}</strong>
-        <span>+ R$ 18,50 em relação a ontem</span>
+        <span>+ R$ 18.50 compared with yesterday</span>
       </div>
 
       <div className="activity-list">
-        <p className="section-label">Últimas movimentações</p>
+        <p className="section-label">Recent activity</p>
         {EARNINGS_ACTIVITY.map((item) => (
           <div className="activity-row" key={item.id}>
             <div className="activity-icon" aria-hidden="true">
@@ -615,7 +615,7 @@ function EarningsView() {
           </div>
         ))}
       </div>
-      <p className="fine-print">Valores fictícios para validar a experiência visual do aplicativo.</p>
+      <p className="fine-print">Amounts are simulated.</p>
     </section>
   );
 }
@@ -625,39 +625,38 @@ function ProfileView() {
     <section className="tab-view" aria-labelledby="profile-heading">
       <div className="view-heading">
         <div>
-          <p className="eyebrow">CONTA DEMONSTRATIVA</p>
-          <h1 id="profile-heading">Seu perfil</h1>
+          <p className="eyebrow">DEMO ACCOUNT</p>
+          <h1 id="profile-heading">Your profile</h1>
         </div>
-        <span className="demo-chip">Dados simulados</span>
+        <span className="demo-chip">Simulated data</span>
       </div>
 
       <div className="profile-card">
         <div className="profile-avatar" aria-hidden="true">{DRIVER.initials}</div>
         <h2>{DRIVER.name}</h2>
-        <p>Entregadora parceira desde 2025</p>
-        <span className="rating-pill">★ {DRIVER.rating} de avaliação</span>
+        <p>Delivery partner since 2025</p>
+        <span className="rating-pill">★ {DRIVER.rating} rating</span>
       </div>
 
       <dl className="profile-details">
         <div>
-          <dt>Veículo</dt>
+          <dt>Vehicle</dt>
           <dd>{DRIVER.vehicle}</dd>
         </div>
         <div>
-          <dt>Placa fictícia</dt>
+          <dt>Demo license plate</dt>
           <dd>{DRIVER.plate}</dd>
         </div>
         <div>
-          <dt>Entregas hoje</dt>
+          <dt>Deliveries today</dt>
           <dd>{DRIVER.deliveriesToday}</dd>
         </div>
       </dl>
 
       <div className="profile-note">
-        <strong>Modo demonstração</strong>
+        <strong>Demo mode</strong>
         <p>
-          Nenhum dado real é enviado. Este protótipo antecipa a experiência mobile que será conectada
-          à API nas próximas etapas.
+          This prototype uses simulated data and runs locally in your browser.
         </p>
       </div>
     </section>
