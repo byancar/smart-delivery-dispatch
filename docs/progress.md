@@ -1,13 +1,15 @@
 # Diário de progresso
 
+[English](progress.en.md)
+
 ## Resumo das etapas
 
 | Etapa | Estado | Observação |
 |---|---|---|
 | 0 — Repositório e execução local | **Concluída; CI verde** | Fundação executável, migração, health check, testes, Docker, Makefile, CI e documentação |
 | Incremento adicional — frontend mobile simulado | **Concluído; CI verde** | Solicitado pelo usuário após a Etapa 0; protótipo visual sem integração com API |
-| 1 — Fluxo transacional vertical | Não iniciada | Aguardando a resposta da entrevista antes de avançar |
-| 2 — Corridas, expiração e recuperação | Não iniciada | Depende da Etapa 1 |
+| 1 — Fluxo transacional vertical | **Concluída localmente** | [Implementação e verificações](#etapa-1--fluxo-transacional-vertical) |
+| 2 — Corridas, expiração e recuperação | Não iniciada | Próxima etapa |
 | 3 — Localização e seleção | Não iniciada | Depende das etapas anteriores |
 | 4 — Mensageria e resiliência | Não iniciada | Depende das etapas anteriores |
 | 5 — Painel e simulação interativa | Não iniciada | Depende das etapas anteriores |
@@ -199,3 +201,17 @@ Essas verificações comprovam a fundação de persistência, não regras de apl
 - O arquivo `smart-delivery-dispatch.md` não faz parte do repositório nem do histórico Git publicado; permanece apenas como insumo externo em `C:\projeto\smart-delivery-dispatch.md`.
 
 A próxima etapa continua sendo a **Etapa 1 — Fluxo transacional vertical**, ainda não iniciada. Aguardo a resposta à pergunta de entrevista antes de avançar.
+
+## Etapa 1 — Fluxo transacional vertical
+
+- **Data:** 2026-12-25 (America/Sao_Paulo).
+- **Estado:** implementada e verificada localmente.
+- **Decisão:** [ADR 0003](adr/0003-demo-dispatch.md).
+- **Arquivos:** `backend/src/main/java/com/smartdelivery/dispatch/local/` contém a API, as identidades, os comandos e o worker. A migração `V2__local_driver_credentials.sql` adiciona hashes de credenciais. A configuração Spring e o Compose ativam o perfil demo. `LocalDeliveryFlowIT.java` cobre HTTP e persistência. `scripts/demo.py` executa o [roteiro HTTP](demo.md).
+- **Passou:** `./mvnw --batch-mode --no-transfer-progress verify` no Ubuntu WSL com PostgreSQL real pelo Testcontainers. Seis testes passaram, com zero falhas, erros ou testes pulados.
+- **Passou:** `docker compose up -d --build --wait` em pilha isolada, com três serviços saudáveis. `/healthz` respondeu `ok`; o OpenAPI gerou sete caminhos e o esquema bearer.
+- **Passou:** `python3 scripts/demo.py --port 18088 --restart` percorreu SEARCHING → ASSIGNED → PICKED_UP → DELIVERED e repetiu a conclusão após reinício. O teste de integração confirmou uma entrada de conclusão no histórico e um evento correspondente na outbox.
+- **Tentativa bloqueada:** o Maven Wrapper no Windows não conseguiu baixar o Maven dentro do sandbox. A verificação foi concluída no WSL.
+- **Pendências:** concorrência entre duas instâncias, ofertas paralelas configuráveis e os cenários T1–T6 pertencem à Etapa 2. Carga, Compose nativo no Windows e CI remota ficaram sem execução neste incremento.
+- **Próximo passo:** Etapa 2 — ampliar o worker de oferta única e validar decisões concorrentes em dois backends ligados ao mesmo PostgreSQL.
+- **Pergunta de entrevista:** Por que o aceite deve consultar `clock_timestamp()` depois dos locks e o que aconteceria se usasse o horário de início da transação no PostgreSQL?

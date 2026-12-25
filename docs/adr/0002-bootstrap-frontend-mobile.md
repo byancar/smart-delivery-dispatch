@@ -1,5 +1,7 @@
 # ADR 0002 — Bootstrap de um frontend mobile simulado
 
+[English](0002-bootstrap-frontend-mobile.en.md)
+
 - **Status:** Aceito
 - **Data:** 2026-12-24
 - **Contexto:** pedido adicional do usuário durante a Etapa 0

@@ -31,6 +31,9 @@ services:
       DB_USER: ${POSTGRES_USER:?POSTGRES_USER ausente no .env}
       DB_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD ausente no .env}
       TZ: UTC
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-default}
+      DEMO_OPERATOR_TOKEN: ${DEMO_OPERATOR_TOKEN:-}
+      DEMO_BIND_ADDRESS: 0.0.0.0
     ports:
       - "127.0.0.1:${APP_PORT:?APP_PORT ausente no .env}:8080"
     depends_on:

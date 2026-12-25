@@ -1,5 +1,7 @@
 # ADR 0001 — Fundação executável: Spring Boot, PostgreSQL e Docker Compose
 
+[English](0001-fundacao-executavel.en.md)
+
 - **Status:** Aceito
 - **Data:** 2026-12-24
 - **Etapa:** 0 — Repositório e execução local

@@ -1,0 +1,11 @@
+server:
+  address: ${DEMO_BIND_ADDRESS:127.0.0.1}
+
+dispatch:
+  demo:
+    poll-ms: ${DEMO_POLL_MS:1000}
+    offer-seconds: ${DEMO_OFFER_SECONDS:20}
+
+springdoc:
+  api-docs:
+    enabled: true
