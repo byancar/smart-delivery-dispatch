@@ -2,7 +2,7 @@
 
 [Português](README.md)
 
-A Java 21 delivery dispatch backend with PostgreSQL and a React mobile prototype. [Stage 1](docs/progress.md) adds the transactional delivery flow. The default Compose stack provides the health endpoints and simulated mobile UI. Enable the local `demo` profile for the business API.
+A Java 21 delivery dispatch backend with PostgreSQL and a React mobile prototype. [Stage 2](docs/progress.md) adds configurable parallel offers, deadline recovery, and concurrency tests across two backend processes. The default Compose stack provides the health endpoints and simulated mobile UI. Enable the local `demo` profile for the business API.
 
 <img src="docs/images/mobile-preview.png" alt="Simulated mobile offer, countdown, map and accept and decline buttons" width="320" />
 
@@ -37,6 +37,8 @@ Set `APP_PORT`, `WEB_PORT` or `POSTGRES_PORT` in `.env` if a port is busy. If st
 ## Delivery workflow
 
 The [HTTP walkthrough](docs/demo.md) registers a driver, creates a synthetic São Paulo order, accepts the persisted offer, confirms pickup, completes the delivery, restarts the backend and replays completion. It includes Bash and PowerShell commands. The initial selection uses online status, vehicle and active delivery capacity, with UUID ordering for determinism.
+
+The demo defaults to one offer per round. See [round configuration and concurrency checks](docs/demo.md#dispatch-rounds-and-concurrency) to exercise up to three parallel offers.
 
 The mobile prototype renders a simulated offer, countdown, pickup and completion using in-memory React state. The backend persists the API workflow in PostgreSQL.
 

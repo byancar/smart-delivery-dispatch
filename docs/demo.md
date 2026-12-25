@@ -43,3 +43,28 @@ docker compose down
 - Send `Idempotency-Key` with each command. Keys are scoped to the actor and operation. A replay returns the stored status and response. Reusing a key for a different body or resource returns HTTP 409. An expired offer returns 410.
 - If an offer fails to arrive, check API health, driver availability and vehicle compatibility. Existing orders retain their delivery ID. Generate a fresh `orderId` for each demo.
 - The mobile prototype runs its own simulation. Use the terminal script to follow persisted state. The integration test checks PostgreSQL history and outbox after restart.
+
+## Dispatch rounds and concurrency
+
+| Setting | Default | Effect |
+|---|---:|---|
+| `DEMO_PARALLEL_OFFERS` | 1 | Offers per round, from 1 to 3 |
+| `DEMO_OFFER_SECONDS` | 20 | Shared offer lifetime for each round, from 1 to 300 seconds |
+| `DEMO_POLL_MS` | 1000 | Delay between worker polls in milliseconds |
+
+Set these variables in the shell that launches Compose or in its local `.env`. Keep the same configuration across replicas. The walkthrough uses a single driver and works with the defaults. The concurrency suite runs the packaged application in two separate JVMs on random ports against the same disposable PostgreSQL container.
+
+Bash:
+
+```bash
+cd backend
+./mvnw --batch-mode --no-transfer-progress -Dit.test=DispatchConcurrencyIT verify
+```
+
+PowerShell with Ubuntu on WSL:
+
+```powershell
+wsl.exe -d Ubuntu --cd /mnt/c/projeto/smart-delivery-dispatch/backend -- ./mvnw --batch-mode --no-transfer-progress -Dit.test=DispatchConcurrencyIT verify
+```
+
+The suite checks HTTP responses and persisted state for competing accepts, replay and key reuse, expiration during lock contention, and recovery after both backend processes stop. It uses a barrier for concurrent requests and PostgreSQL lock observation for the deadline case.

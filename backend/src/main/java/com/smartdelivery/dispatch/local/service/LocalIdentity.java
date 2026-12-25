@@ -1,4 +1,9 @@
-package com.smartdelivery.dispatch.local;
+package com.smartdelivery.dispatch.local.service;
+
+import com.smartdelivery.dispatch.local.model.DispatchFailure;
+import com.smartdelivery.dispatch.local.model.DispatchFailure.Kind;
+import com.smartdelivery.dispatch.local.model.DispatchModels.Actor;
+import com.smartdelivery.dispatch.local.repository.DispatchRepository;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -7,34 +12,30 @@ import java.util.HexFormat;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Profile;
-import org.springframework.http.HttpStatus;
-import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
 @Component
 @Profile("demo")
-class LocalIdentity {
+public class LocalIdentity {
     private static final UUID OPERATOR_ID = new UUID(0, 0);
-    private final JdbcClient db;
+    private final DispatchRepository repository;
     private final String operatorHash;
 
-    LocalIdentity(JdbcClient db, @Value("${DEMO_OPERATOR_TOKEN}") String operatorToken) {
+    LocalIdentity(DispatchRepository repository, @Value("${DEMO_OPERATOR_TOKEN}") String operatorToken) {
         if (!validToken(operatorToken)) {
             throw new IllegalArgumentException("DEMO_OPERATOR_TOKEN must contain 32–128 URL-safe characters");
         }
-        this.db = db;
+        this.repository = repository;
         this.operatorHash = hash(operatorToken);
     }
 
-    record Actor(UUID id, boolean operator) {
-        void requireOperator(boolean required) {
-            if (operator != required) {
-                throw new DispatchFailure(HttpStatus.FORBIDDEN, "FORBIDDEN", "Role cannot perform this action");
-            }
+    public void requireRole(Actor actor, boolean operator) {
+        if (actor.operator() != operator) {
+            throw new DispatchFailure(Kind.FORBIDDEN, "FORBIDDEN", "Role cannot perform this action");
         }
     }
 
-    Actor authenticate(String authorization) {
+    public Actor authenticate(String authorization) {
         if (authorization == null || !authorization.startsWith("Bearer ")
                 || !validToken(authorization.substring(7))) {
             throw unauthorized();
@@ -44,12 +45,11 @@ class LocalIdentity {
                 suppliedHash.getBytes(StandardCharsets.US_ASCII))) {
             return new Actor(OPERATOR_ID, true);
         }
-        UUID id = db.sql("SELECT id FROM drivers WHERE credential_hash = ?")
-                .param(suppliedHash).query(UUID.class).optional().orElseThrow(LocalIdentity::unauthorized);
+        UUID id = repository.driverIdForCredential(suppliedHash).orElseThrow(LocalIdentity::unauthorized);
         return new Actor(id, false);
     }
 
-    String driverCredentialHash(String token) {
+    public String driverCredentialHash(String token) {
         String result = hash(token);
         if (operatorHash.equals(result)) {
             throw DispatchFailure.conflict("CREDENTIAL_IN_USE", "Credential is already in use");
@@ -71,6 +71,6 @@ class LocalIdentity {
     }
 
     private static DispatchFailure unauthorized() {
-        return new DispatchFailure(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "Valid bearer credentials required");
+        return new DispatchFailure(Kind.UNAUTHORIZED, "UNAUTHORIZED", "Valid bearer credentials required");
     }
 }

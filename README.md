@@ -4,7 +4,7 @@
 
 [English](README.en.md)
 
-Backend de distribuição de entregas em Java 21 com PostgreSQL e protótipo mobile React. A **Etapa 1 — Fluxo transacional vertical** introduz o cadastro, a oferta persistida e o ciclo de entrega. Siga o [roteiro HTTP em inglês](docs/demo.md) para ativar o perfil local, completar um pedido e testar o replay após reinício.
+Backend de distribuição de entregas em Java 21 com PostgreSQL e protótipo mobile React. A **Etapa 2** acrescenta ofertas paralelas configuráveis e recuperação de rodadas após reinício. Siga o [roteiro HTTP em inglês](docs/demo.md) para ativar o perfil local, completar um pedido e testar o replay após reinício.
 
 O Compose padrão oferece os health checks e o protótipo mobile. O fluxo de negócio está disponível no perfil `demo`.
 
@@ -132,7 +132,7 @@ make verify
 
 Isso executa `backend/mvnw --batch-mode --no-transfer-progress verify` com Maven Wrapper 3.3.4 (tipo `bin`, `maven-wrapper.jar` versionado) e Maven 3.9.16. Requer JDK 21 e um Docker daemon acessível, pois os testes de integração usam **Testcontainers** para iniciar um PostgreSQL real e descartável. O banco e o volume do Compose não são tocados pelos testes.
 
-A verificação da Etapa 1 passou com seis testes de integração. Os quatro testes de fundação em [ApplicationPlatformIT.java](backend/src/test/java/com/smartdelivery/dispatch/ApplicationPlatformIT.java) cobrem:
+A suíte de backend inclui os cenários T1–T6 entre dois processos Java. Os quatro testes de fundação em [ApplicationPlatformIT.java](backend/src/test/java/com/smartdelivery/dispatch/ApplicationPlatformIT.java) cobrem:
 
 1. health check geral com aplicação e componente `db` em `UP`;
 2. criação das sete tabelas de domínio e dos índices únicos parciais pelo Flyway;
@@ -210,7 +210,7 @@ Para apagar os dados locais de propósito, seria necessário `docker compose dow
 
 ## Estado do projeto
 
-A Etapa 1 oferece a API autenticada de cadastro, disponibilidade, ofertas e ciclo de entrega. O perfil demo escolhe um candidato por rodada. A Etapa 2 acrescentará ofertas paralelas configuráveis e a validação de concorrência com duas instâncias. Acompanhe as evidências no [diário de progresso](docs/progress.md) e a escolha do worker no [ADR 0003](docs/adr/0003-demo-dispatch.md).
+O perfil demo emite uma oferta por rodada por padrão. Configure `DEMO_PARALLEL_OFFERS` entre 1 e 3 para testar disputas. O worker retoma os prazos no PostgreSQL após o reinício. Consulte a [configuração e os testes de concorrência](docs/demo.md#dispatch-rounds-and-concurrency), o [diário](docs/progress.md) e o [ADR 0004](docs/adr/0004-concurrent-dispatch.md).
 
 ## Diagnóstico de falhas comuns
 
