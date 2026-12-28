@@ -27,6 +27,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.boot.web.client.RestTemplateBuilder;
 import org.springframework.http.HttpEntity;
@@ -110,8 +112,8 @@ class DispatchConcurrencyIT {
         Driver shared = registerOnline();
         Driver backup = registerOnline();
         UUID firstOrder = create();
-        UUID secondOrder = create();
         UUID firstOffer = waitForOffer(first, shared, firstOrder);
+        UUID secondOrder = create();
         UUID secondOffer = waitForOffer(second, shared, secondOrder);
 
         var results = race(List.of(
@@ -160,8 +162,8 @@ class DispatchConcurrencyIT {
     void t4_reusingKeyForAnotherOfferDoesNotMutateState() {
         Driver driver = registerOnline();
         UUID delivery = create();
-        UUID other = create();
         UUID offer = waitForOffer(first, driver, delivery);
+        UUID other = create();
         UUID different = waitForOffer(second, driver, other);
         String key = token();
         assertThat(decide(first, driver, offer, "accept", key).getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -206,8 +208,9 @@ class DispatchConcurrencyIT {
         assertThat(assignmentHistory(delivery)).isZero();
     }
 
-    @Test
-    void t6_twoRestartedReplicasRecoverExactlyOneNewRound() throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void t6_twoRestartedReplicasRecoverExactlyOneNewRound(boolean commitBeforeRestart) throws Exception {
         Driver original = registerOnline();
         Driver sibling = registerOnline();
         UUID delivery = create();
@@ -229,8 +232,18 @@ class DispatchConcurrencyIT {
                 deliveryUpdate.setObject(1, delivery);
                 deliveryUpdate.executeUpdate();
             }
-            startReplicas();
-            holder.commit();
+            if (commitBeforeRestart) {
+                holder.commit();
+                assertThat(db.queryForObject("""
+                        SELECT next_attempt_at < clock_timestamp() AND NOT EXISTS (
+                            SELECT 1 FROM offers WHERE delivery_id = deliveries.id AND expires_at >= clock_timestamp()
+                        ) FROM deliveries WHERE id = ?
+                        """, Boolean.class, delivery)).isTrue();
+                startReplicas();
+            } else {
+                startReplicas();
+                holder.commit();
+            }
         }
 
         UUID replacementOffer = waitForOffer(second, replacement, delivery);
@@ -258,6 +271,114 @@ class DispatchConcurrencyIT {
         assertThat(eventCount(delivery, "DeliveryAssigned")).isEqualTo(1);
     }
 
+    @Test
+    void lockedDriverDoesNotDelayOffersToAvailableDrivers() throws Exception {
+        List<Driver> drivers = List.of(registerOnline(), registerOnline(), registerOnline());
+        UUID locked = db.queryForObject("SELECT id FROM drivers ORDER BY id LIMIT 1", UUID.class);
+        List<Driver> available = drivers.stream().filter(driver -> !driver.id().equals(locked)).toList();
+        Driver firstAvailable = available.getFirst();
+        Driver secondAvailable = available.getLast();
+
+        try (Connection holder = lockRow("SELECT id FROM drivers WHERE id = ? FOR UPDATE", locked)) {
+            UUID delivery = create();
+            UUID firstOffer = waitForOffer(first, firstAvailable, delivery);
+            UUID secondOffer = waitForOffer(second, secondAvailable, delivery);
+            assertThat(db.queryForList("""
+                    SELECT driver_id FROM offers WHERE delivery_id = ?
+                    """, UUID.class, delivery)).containsExactlyInAnyOrder(firstAvailable.id(), secondAvailable.id());
+            assertThat(db.queryForObject("""
+                    SELECT count(DISTINCT expires_at) = 1 AND bool_and(expires_at > clock_timestamp())
+                    FROM offers WHERE delivery_id = ?
+                    """, Boolean.class, delivery)).isTrue();
+            expect(decide(first, firstAvailable, firstOffer, "accept", token()), HttpStatus.OK);
+            assertThat(offerStatus(secondOffer)).isEqualTo("CANCELLED");
+            holder.rollback();
+        }
+    }
+
+    @Test
+    void cancellationRacingAcceptanceLeavesNoActiveAssignment() throws Exception {
+        Driver driver = registerOnline();
+        UUID delivery = create();
+        UUID offer = waitForOffer(first, driver, delivery);
+        String path = "/api/v1/deliveries/" + delivery;
+
+        var results = race(List.of(
+                () -> decide(first, driver, offer, "accept", token()),
+                () -> call(second, operator, HttpMethod.POST, path + "/cancel", token(), null)));
+        expect(results.get(1), HttpStatus.OK);
+        boolean accepted = results.getFirst().getStatusCode() == HttpStatus.OK;
+        if (!accepted) {
+            assertThat(expect(results.getFirst(), HttpStatus.CONFLICT).path("code").asText())
+                    .isEqualTo("OFFER_UNAVAILABLE");
+        }
+        assertThat(offerStatus(offer)).isEqualTo(accepted ? "ACCEPTED" : "CANCELLED");
+        assertThat(snapshot(first, delivery).path("delivery").path("status").asText()).isEqualTo("CANCELLED");
+        assertThat(eventCount(delivery, "DeliveryAssigned")).isEqualTo(accepted ? 1 : 0);
+        assertThat(eventCount(delivery, "DeliveryCancelled")).isEqualTo(1);
+        assertThat(db.queryForObject("SELECT idle_since IS NOT NULL FROM drivers WHERE id = ?",
+                Boolean.class, driver.id())).isTrue();
+    }
+
+    @Test
+    void cancellationAfterPickupCommitsOneSupportRequestAcrossReplicas() throws Exception {
+        Driver driver = registerOnline();
+        UUID delivery = create();
+        UUID offer = waitForOffer(first, driver, delivery);
+        expect(decide(first, driver, offer, "accept", token()), HttpStatus.OK);
+        String path = "/api/v1/deliveries/" + delivery;
+        expect(call(first, driver.credential(), HttpMethod.POST, path + "/pickup", token(), null), HttpStatus.OK);
+
+        String key = token();
+        var results = race(List.of(
+                () -> call(first, operator, HttpMethod.POST, path + "/cancel", key, null),
+                () -> call(second, operator, HttpMethod.POST, path + "/cancel", key, null),
+                () -> call(second, operator, HttpMethod.POST, path + "/cancel", token(), null)));
+        results.forEach(response -> assertError(response, HttpStatus.CONFLICT, "MANUAL_SUPPORT_REQUIRED"));
+        assertThat(results.getFirst().getBody()).isEqualTo(results.get(1).getBody());
+        var snapshot = snapshot(second, delivery);
+        assertThat(snapshot.path("delivery").path("status").asText()).isEqualTo("PICKED_UP");
+        assertThat(snapshot.path("delivery").path("driverId").asText()).isEqualTo(driver.id().toString());
+        assertThat(snapshot.path("history")).filteredOn(entry ->
+                "MANUAL_SUPPORT_REQUESTED".equals(entry.path("reason").asText())).singleElement()
+                .satisfies(entry -> {
+                    assertThat(entry.path("fromStatus").asText()).isEqualTo("PICKED_UP");
+                    assertThat(entry.path("toStatus").asText()).isEqualTo("PICKED_UP");
+                });
+        assertThat(eventCount(delivery, "DeliveryManualSupportRequested")).isEqualTo(1);
+        assertThat(eventCount(delivery, "DeliveryCancelled")).isZero();
+    }
+
+    @Test
+    void invalidDatesAndNumericEnumsReturnStructuredBadRequests() {
+        var body = new java.util.HashMap<String, Object>(Map.of("orderId", UUID.randomUUID(),
+                "pickup", Map.of("lat", 0, "lon", 0), "dropoff", Map.of("lat", 1, "lon", 1)));
+        for (String date : List.of("+300000-01-01T00:00:00Z", "-5000-01-01T00:00:00Z",
+                "+294276-12-31T23:59:59.999999500Z")) {
+            body.put("readyAt", date);
+            assertError(call(first, operator, HttpMethod.POST, "/api/v1/deliveries", token(), body),
+                    HttpStatus.BAD_REQUEST, "INVALID_REQUEST");
+        }
+        body.put("readyAt", OffsetDateTime.now().toString());
+        body.put("requiredVehicle", 0);
+        assertError(call(first, operator, HttpMethod.POST, "/api/v1/deliveries", token(), body),
+                HttpStatus.BAD_REQUEST, "INVALID_REQUEST");
+        assertError(call(first, operator, HttpMethod.POST, "/api/v1/drivers", token(),
+                Map.of("vehicle", 0, "token", token())), HttpStatus.BAD_REQUEST, "INVALID_REQUEST");
+        assertThat(db.queryForObject("SELECT count(*) FROM deliveries", Long.class)).isZero();
+        assertThat(db.queryForObject("SELECT count(*) FROM drivers", Long.class)).isZero();
+        body.put("requiredVehicle", "ANY");
+        expect(call(first, operator, HttpMethod.POST, "/api/v1/deliveries", token(), body), HttpStatus.CREATED);
+    }
+
+    private void assertError(ResponseEntity<JsonNode> response, HttpStatus status, String code) {
+        JsonNode body = expect(response, status);
+        assertThat(body.size()).isEqualTo(3);
+        assertThat(body.path("code").asText()).isEqualTo(code);
+        assertThat(body.path("description").asText()).isNotBlank();
+        assertThat(UUID.fromString(body.path("traceId").asText())).isNotNull();
+    }
+
     private void startReplicas() throws Exception {
         first = startReplica();
         second = startReplica();
@@ -283,10 +404,14 @@ class DispatchConcurrencyIT {
     }
 
     private Connection lockDelivery(UUID id) throws SQLException {
+        return lockRow("SELECT id FROM deliveries WHERE id = ? FOR UPDATE", id);
+    }
+
+    private Connection lockRow(String sql, UUID id) throws SQLException {
         Connection connection = dataSource.getConnection();
         try {
             connection.setAutoCommit(false);
-            try (var statement = connection.prepareStatement("SELECT id FROM deliveries WHERE id = ? FOR UPDATE")) {
+            try (var statement = connection.prepareStatement(sql)) {
                 statement.setObject(1, id);
                 statement.executeQuery().close();
             }

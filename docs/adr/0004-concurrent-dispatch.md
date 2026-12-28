@@ -6,7 +6,7 @@ Local dispatch needs to recover deadlines after restarts and resolve competing d
 
 ## Decision
 
-A worker claims up to 16 due deliveries per poll using `FOR UPDATE SKIP LOCKED`. Each claim and its changes run in a separate transaction. A round issues one offer by default and up to three when configured. Offers in the same round share a deadline. A rejection keeps the earliest pending sibling deadline, or schedules immediate processing when all siblings are terminal.
+A worker claims up to 16 due deliveries per poll using `FOR UPDATE SKIP LOCKED`. Each claim and its changes run in a separate transaction. A round issues one offer by default and up to three when configured. The selector locks eligible drivers in UUID order with `FOR UPDATE OF d SKIP LOCKED`. It skips drivers locked by other transactions and checks active assignments again using a fresh snapshot while holding the selected driver locks. It then reads the database clock for the shared deadline. A rejection keeps the earliest pending sibling deadline, or schedules immediate processing when all siblings are terminal.
 
 Acceptance locks the delivery, the driver, and then the offer. The conditional update checks `clock_timestamp()` after the locks. The first valid acceptance assigns the delivery and cancels pending siblings in one transaction. The driver lock serializes availability and capacity checks across deliveries. The existing partial unique indexes enforce the final constraints in PostgreSQL.
 

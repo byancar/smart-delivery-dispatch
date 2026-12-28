@@ -64,7 +64,11 @@ public class DispatchRounds {
             return;
         }
 
-        List<UUID> candidates = repository.candidates(delivery, parallelOffers);
+        // The delivery lock protects its offer history. The driver lock rechecks the driver
+        // row, and a fresh snapshot checks assignments committed during candidate selection.
+        List<UUID> candidates = repository.lockCandidates(delivery, parallelOffers).stream()
+                .filter(driverId -> !repository.driverHasActiveDelivery(driverId))
+                .toList();
         if (candidates.isEmpty()) {
             repository.schedule(id, repository.now().plusSeconds(RETRY_SECONDS));
             return;

@@ -13,6 +13,8 @@ spring:
     locations: classpath:db/migration
   jackson:
     time-zone: UTC
+    deserialization:
+      fail-on-numbers-for-enums: true
   lifecycle:
     timeout-per-shutdown-phase: 20s
 
