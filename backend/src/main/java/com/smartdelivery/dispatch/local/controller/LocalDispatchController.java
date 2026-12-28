@@ -1,5 +1,7 @@
 package com.smartdelivery.dispatch.local.controller;
 
+import com.smartdelivery.dispatch.local.model.DispatchFailure;
+import com.smartdelivery.dispatch.local.model.DispatchFailure.Kind;
 import com.smartdelivery.dispatch.local.model.DispatchModels.CreateDelivery;
 import com.smartdelivery.dispatch.local.model.DispatchModels.DeliveryAction;
 import com.smartdelivery.dispatch.local.model.DispatchModels.OfferAction;
@@ -19,6 +21,7 @@ import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
+import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 import org.springframework.context.annotation.Profile;
@@ -35,6 +38,9 @@ import org.springframework.web.bind.annotation.*;
 class LocalDispatchController {
     private static final String AUTH = HttpHeaders.AUTHORIZATION;
     private static final String KEY = "Idempotency-Key";
+    // PostgreSQL TIMESTAMPTZ starts at Julian day zero and stores microseconds.
+    private static final Instant MIN_READY_AT = Instant.parse("-4713-11-24T00:00:00Z");
+    private static final Instant READY_AT_LIMIT = Instant.parse("+294277-01-01T00:00:00Z").minusNanos(500);
     private final LocalIdentity identity;
     private final LocalDispatchService dispatch;
 
@@ -87,6 +93,10 @@ class LocalDispatchController {
             @RequestHeader(KEY) String key, @Valid @RequestBody DeliveryRequest body) {
         var actor = identity.authenticate(auth);
         identity.requireRole(actor, true);
+        Instant readyAt = body.readyAt().toInstant();
+        if (readyAt.isBefore(MIN_READY_AT) || !readyAt.isBefore(READY_AT_LIMIT)) {
+            throw new DispatchFailure(Kind.INVALID, "INVALID_REQUEST", "readyAt is outside the supported timestamp range");
+        }
         var input = new CreateDelivery(body.orderId(),
                 new Point(body.pickup().lat(), body.pickup().lon()),
                 new Point(body.dropoff().lat(), body.dropoff().lon()),
@@ -122,7 +132,6 @@ class LocalDispatchController {
         var actor = identity.authenticate(auth);
         var transition = DeliveryAction.valueOf(action.toUpperCase(java.util.Locale.ROOT));
         identity.requireRole(actor, transition == DeliveryAction.CANCEL);
-        return respond(dispatch.command(actor, action, key, id, HttpStatus.OK.value(),
-                () -> dispatch.transition(id, actor, transition)));
+        return respond(dispatch.transitionCommand(id, actor, action, key, transition));
     }
 }

@@ -3,19 +3,24 @@ package com.smartdelivery.dispatch.local.controller;
 import com.smartdelivery.dispatch.local.model.DispatchFailure;
 
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.ServletRequestBindingException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
-import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.context.request.WebRequest;
+import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 @RestControllerAdvice(assignableTypes = LocalDispatchController.class)
-class LocalDispatchErrors {
+class LocalDispatchErrors extends ResponseEntityExceptionHandler {
+    private static final Logger LOGGER = LoggerFactory.getLogger(LocalDispatchErrors.class);
     record ErrorBody(String code, String description, String traceId) {}
 
     @ExceptionHandler(DispatchFailure.class)
@@ -35,21 +40,41 @@ class LocalDispatchErrors {
         return response.body(body(error.code(), error.getMessage()));
     }
 
-    @ExceptionHandler({ServletRequestBindingException.class, MethodArgumentNotValidException.class,
-            HttpMessageNotReadableException.class, MethodArgumentTypeMismatchException.class})
-    ResponseEntity<ErrorBody> invalid(Exception error) {
+    @Override
+    protected ResponseEntity<Object> handleExceptionInternal(Exception error, Object ignoredBody, HttpHeaders headers,
+            HttpStatusCode status, WebRequest request) {
+        if (status.is5xxServerError()) {
+            return super.handleExceptionInternal(error, internalError(error), headers, status, request);
+        }
+        if (!(error instanceof ServletRequestBindingException || error instanceof MethodArgumentNotValidException
+                || error instanceof HttpMessageNotReadableException
+                || error instanceof org.springframework.beans.TypeMismatchException)) {
+            return super.handleExceptionInternal(error, body("HTTP_" + status.value(), error.getMessage()),
+                    headers, status, request);
+        }
         String description = "Check the required headers, path parameters and request body";
         if (error instanceof MethodArgumentNotValidException validation
                 && validation.getBindingResult().getFieldError() != null) {
             description = "Invalid field: " + validation.getBindingResult().getFieldError().getField();
         }
-        return ResponseEntity.badRequest().body(body("INVALID_REQUEST", description));
+        return super.handleExceptionInternal(error, body("INVALID_REQUEST", description), headers, status, request);
     }
 
     @ExceptionHandler(DuplicateKeyException.class)
     ResponseEntity<ErrorBody> duplicate() {
         return ResponseEntity.status(HttpStatus.CONFLICT)
                 .body(body("CONSTRAINT_CONFLICT", "Operation conflicts with persisted state"));
+    }
+
+    @ExceptionHandler(Exception.class)
+    ResponseEntity<ErrorBody> unexpected(Exception error) {
+        return ResponseEntity.internalServerError().body(internalError(error));
+    }
+
+    private ErrorBody internalError(Exception error) {
+        ErrorBody response = body("INTERNAL_ERROR", "An unexpected error occurred");
+        LOGGER.error("Dispatch request failed (traceId={})", response.traceId(), error);
+        return response;
     }
 
     private ErrorBody body(String code, String description) {

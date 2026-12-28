@@ -71,7 +71,8 @@ class LocalDeliveryFlowIT {
             String path = "/deliveries/" + delivery;
             JsonNode snapshot = expect(call(app, operator, HttpMethod.GET, path, null, null), HttpStatus.OK);
             assertThat(snapshot.path("delivery").path("status").asText()).isEqualTo("DELIVERED");
-            assertThat(snapshot.path("history").size()).isEqualTo(4);
+            assertThat(snapshot.path("history")).extracting(entry -> entry.path("reason").asText())
+                    .containsExactly("CREATED", "OFFER_ACCEPTED", "PICKUP", "MANUAL_SUPPORT_REQUESTED", "COMPLETE");
             assertThat(expect(call(app, primary, HttpMethod.POST, path + "/complete", completeKey, null),
                     HttpStatus.OK)).isEqualTo(result);
             assertThat(call(app, primary, HttpMethod.POST, "/deliveries/" + UUID.randomUUID() + "/complete",

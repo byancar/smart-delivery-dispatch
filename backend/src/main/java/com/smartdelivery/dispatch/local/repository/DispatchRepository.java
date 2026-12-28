@@ -99,7 +99,8 @@ public class DispatchRepository {
                 ON CONFLICT (order_id) DO NOTHING RETURNING
                 """ + DELIVERY_FIELDS).params(UUID.randomUUID(), input.orderId(), input.pickup().lat(),
                         input.pickup().lon(), input.dropoff().lat(), input.dropoff().lon(),
-                        input.readyAt(), input.requiredVehicle().name()).query(Delivery.class).optional();
+                        input.readyAt().withOffsetSameInstant(java.time.ZoneOffset.UTC),
+                        input.requiredVehicle().name()).query(Delivery.class).optional();
     }
 
     public Delivery deliveryForOrder(UUID id) {
@@ -125,6 +126,12 @@ public class DispatchRepository {
                 INSERT INTO delivery_history (id, delivery_id, actor_id, from_status, to_status, reason, occurred_at)
                 VALUES (?, ?, ?, ?, ?, ?, clock_timestamp())
                 """).params(UUID.randomUUID(), id, actor, from, to, reason).update();
+    }
+
+    public boolean hasHistoryReason(UUID id, String reason) {
+        return db.sql("""
+                SELECT EXISTS (SELECT 1 FROM delivery_history WHERE delivery_id = ? AND reason = ?)
+                """).params(id, reason).query(Boolean.class).single();
     }
 
     public List<Offer> offersForDriver(UUID driverId) {
@@ -188,14 +195,14 @@ public class DispatchRepository {
                 """).params(deliveryId, round).query(OffsetDateTime.class).optional();
     }
 
-    public List<UUID> candidates(Delivery delivery, int limit) {
+    public List<UUID> lockCandidates(Delivery delivery, int limit) {
         return db.sql("""
                 SELECT d.id FROM drivers d WHERE d.online AND (? = 'ANY' OR d.vehicle = ?)
                     AND NOT EXISTS (SELECT 1 FROM deliveries WHERE driver_id = d.id
                         AND status IN ('ASSIGNED', 'PICKED_UP'))
                     AND NOT EXISTS (SELECT 1 FROM offers WHERE delivery_id = ? AND driver_id = d.id
                         AND status IN ('REJECTED', 'EXPIRED', 'ACCEPTED'))
-                ORDER BY d.id LIMIT ?
+                ORDER BY d.id LIMIT ? FOR UPDATE OF d SKIP LOCKED
                 """).params(delivery.requiredVehicle(), delivery.requiredVehicle(), delivery.id(), limit)
                 .query(UUID.class).list();
     }
