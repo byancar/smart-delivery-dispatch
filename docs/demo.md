@@ -41,6 +41,8 @@ docker compose down
 - OpenAPI is available at `http://127.0.0.1:8088/v3/api-docs`. Business endpoints use the `/api/v1` prefix.
 - Send `Authorization: Bearer <token>`. The operator credential registers drivers, creates orders, cancels deliveries and reads their status. Registration receives a `vehicle` and a randomly generated `token` chosen by the operator. Send this token when setting driver availability, reading offers, accepting, rejecting, withdrawing, picking up or completing a delivery. Drivers can read their own offers and deliveries assigned to them.
 - Send `Idempotency-Key` with each command. Keys are scoped to the actor and operation. A replay returns the stored status and response. Reusing a key for a different body or resource returns HTTP 409. An expired offer returns 410.
+- A cancellation after pickup commits a `MANUAL_SUPPORT_REQUESTED` history entry and a `DeliveryManualSupportRequested` outbox event once per delivery. The delivery stays `PICKED_UP` and the API returns HTTP 409 with code `MANUAL_SUPPORT_REQUIRED`. A replay with the same key returns the stored conflict response.
+- Dispatch errors include `code`, `description`, and `traceId`. Supply enum names as strings and use a `readyAt` value that fits PostgreSQL's timestamp range. Invalid values return HTTP 400.
 - If an offer fails to arrive, check API health, driver availability and vehicle compatibility. Existing orders retain their delivery ID. Generate a fresh `orderId` for each demo.
 - The mobile prototype runs its own simulation. Use the terminal script to follow persisted state. The integration test checks PostgreSQL history and outbox after restart.
 
@@ -67,4 +69,4 @@ PowerShell with Ubuntu on WSL:
 wsl.exe -d Ubuntu --cd /mnt/c/projeto/smart-delivery-dispatch/backend -- ./mvnw --batch-mode --no-transfer-progress -Dit.test=DispatchConcurrencyIT verify
 ```
 
-The suite checks HTTP responses and persisted state for competing accepts, replay and key reuse, expiration during lock contention, and recovery after both backend processes stop. It uses a barrier for concurrent requests and PostgreSQL lock observation for the deadline case.
+The suite covers competing accepts, replay and key reuse, expiry during acceptance, and offer creation while a candidate is locked. It exercises recovery with expired deadlines committed before startup and with the commit delayed until both replicas start. It also covers cancellation racing acceptance, concurrent manual support requests after pickup, and structured HTTP 400 responses for invalid dates and numeric enums.

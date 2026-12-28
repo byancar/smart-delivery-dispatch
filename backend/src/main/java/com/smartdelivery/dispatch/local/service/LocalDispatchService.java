@@ -31,6 +31,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 @Profile("demo")
 public class LocalDispatchService {
+    private static final String MANUAL_SUPPORT_REASON = "MANUAL_SUPPORT_REQUESTED";
+
     private final DispatchRepository repository;
     private final TransactionTemplate transactions;
     private final ObjectMapper json;
@@ -45,6 +47,12 @@ public class LocalDispatchService {
 
     public CommandResult command(Actor actor, String operation, String key, Object input,
             int status, Supplier<?> effect) {
+        return executeCommand(actor, operation, key, input,
+                () -> new CommandResult(status, json.valueToTree(effect.get())));
+    }
+
+    private CommandResult executeCommand(Actor actor, String operation, String key, Object input,
+            Supplier<CommandResult> effect) {
         if (key.isBlank() || key.length() > 128) {
             throw new DispatchFailure(Kind.INVALID, "INVALID_KEY", "Use an idempotency key of 1–128 characters");
         }
@@ -58,8 +66,9 @@ public class LocalDispatchService {
                 return new CommandResult(saved.httpStatus(), decode(saved.responseBody()));
             }
 
-            String body = repository.finishCommand(actor.id(), operation, key, status, encode(effect.get()));
-            return new CommandResult(status, decode(body));
+            CommandResult result = effect.get();
+            String body = repository.finishCommand(actor.id(), operation, key, result.status(), encode(result.body()));
+            return new CommandResult(result.status(), decode(body));
         }));
     }
 
@@ -138,9 +147,16 @@ public class LocalDispatchService {
         return result;
     }
 
-    public Delivery transition(UUID id, Actor actor, DeliveryAction action) {
+    public CommandResult transitionCommand(UUID id, Actor actor, String operation, String key, DeliveryAction action) {
+        return executeCommand(actor, operation, key, id, () -> transition(id, actor, action));
+    }
+
+    private CommandResult transition(UUID id, Actor actor, DeliveryAction action) {
         Delivery before = repository.readDelivery(id, true).orElseThrow(DispatchFailure::missing);
         checkDeliveryAccess(before, actor);
+        if (action == DeliveryAction.CANCEL && "PICKED_UP".equals(before.status())) {
+            return requestManualSupport(before, actor.id());
+        }
         if (before.driverId() != null && ("ASSIGNED".equals(before.status()) || "PICKED_UP".equals(before.status()))) {
             repository.lockDriver(before.driverId()).orElseThrow(DispatchFailure::missing);
         }
@@ -164,7 +180,7 @@ public class LocalDispatchService {
             }
             case CANCEL -> {
                 if (!"SEARCHING".equals(before.status()) && !"ASSIGNED".equals(before.status())) {
-                    throw conflict("INVALID_TRANSITION", "Cancellation is allowed before pickup; after pickup contact support");
+                    throw conflict("INVALID_TRANSITION", "Cancellation is allowed before pickup");
                 }
                 Delivery cancelled = repository.transition(id, "CANCELLED", null, before.round(), false);
                 repository.cancelPendingOffers(id);
@@ -181,7 +197,20 @@ public class LocalDispatchService {
             case CANCEL -> "DeliveryCancelled";
         };
         recordTransition(before, after, actor.id(), action.name(), type);
-        return after;
+        return new CommandResult(200, json.valueToTree(after));
+    }
+
+    private CommandResult requestManualSupport(Delivery delivery, UUID actorId) {
+        // The delivery row lock serializes requests with different idempotency keys.
+        if (!repository.hasHistoryReason(delivery.id(), MANUAL_SUPPORT_REASON)) {
+            Delivery updated = repository.advanceDispatchVersion(delivery.id(), delivery.round());
+            repository.recordTransition(delivery.id(), actorId, delivery.status(), updated.status(), MANUAL_SUPPORT_REASON);
+            event(updated, "DeliveryManualSupportRequested", Map.of("deliveryId", delivery.id(), "requestedBy", actorId));
+        }
+        return new CommandResult(409, json.valueToTree(Map.of(
+                "code", "MANUAL_SUPPORT_REQUIRED",
+                "description", "Cancellation after pickup requires manual support. A request has been recorded.",
+                "traceId", UUID.randomUUID().toString())));
     }
 
     private void checkDeliveryAccess(Delivery delivery, Actor actor) {
