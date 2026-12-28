@@ -71,7 +71,16 @@ def main():
 
     driver = secrets.token_urlsafe(32)
     request("POST", "/api/v1/drivers", operator, {"vehicle": "BICYCLE", "token": driver}, uuid.uuid4(), 201)
-    request("PUT", "/api/v1/drivers/me/availability", driver, {"online": True}, uuid.uuid4())
+    session = request("PUT", "/api/v1/drivers/me/availability", driver, {"online": True}, uuid.uuid4())
+    location = request("PUT", "/api/v1/drivers/me/location", driver, {
+        "sessionId": session["sessionId"],
+        "sequence": 1,
+        "capturedAt": datetime.now(timezone.utc).isoformat(),
+        "lat": -23.5505,
+        "lon": -46.6333,
+    }, expected=202)
+    if not location["applied"]:
+        raise SystemExit(f"Location was not accepted: {location}")
     try:
         delivery = request("POST", "/api/v1/deliveries", operator, {
             "orderId": str(uuid.uuid4()),

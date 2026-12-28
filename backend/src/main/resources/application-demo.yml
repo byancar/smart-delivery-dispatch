@@ -6,7 +6,26 @@ dispatch:
     poll-ms: ${DEMO_POLL_MS:1000}
     offer-seconds: ${DEMO_OFFER_SECONDS:20}
     parallel-offers: ${DEMO_PARALLEL_OFFERS:1}
+    retry-seconds: ${DEMO_RETRY_SECONDS:5}
+    search-window-seconds: ${DEMO_SEARCH_WINDOW_SECONDS:120}
+  location:
+    city: ${DEMO_LOCATION_CITY:sao-paulo}
+    max-age-seconds: ${DEMO_LOCATION_MAX_AGE_SECONDS:30}
+    max-future-skew-seconds: ${DEMO_LOCATION_FUTURE_SKEW_SECONDS:5}
+    initial-radius-m: ${DEMO_INITIAL_RADIUS_M:1000}
+    max-candidates: ${DEMO_MAX_CANDIDATES:30}
+    radii-m: ${DEMO_SEARCH_RADII_M:1000,2000,3000,5000,8000}
+  route:
+    speed-kmh:
+      bicycle: ${DEMO_BICYCLE_SPEED_KMH:15}
+      motorcycle: ${DEMO_MOTORCYCLE_SPEED_KMH:30}
+      car: ${DEMO_CAR_SPEED_KMH:30}
 
 springdoc:
   api-docs:
     enabled: true
+
+management:
+  health:
+    redis:
+      enabled: true

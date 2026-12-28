@@ -70,13 +70,18 @@ class ApplicationPlatformIT {
                 "delivery_history",
                 "idempotency_keys",
                 "outbox",
-                "processed_events");
+                "processed_events",
+                "dispatch_attempts",
+                "dispatch_candidates");
         assertThat(indexes).contains(
                 "uq_driver_active_delivery",
                 "uq_accepted_offer_per_round",
                 "idx_deliveries_dispatch_due",
+                "idx_deliveries_searching_deadline",
                 "idx_offers_pending_expires_at",
-                "idx_outbox_unpublished_due");
+                "idx_outbox_unpublished_due",
+                "idx_dispatch_attempts_delivery",
+                "idx_dispatch_candidates_attempt");
     }
 
     @Test
@@ -120,8 +125,8 @@ class ApplicationPlatformIT {
                 INSERT INTO deliveries (
                     id, order_id, driver_id, status,
                     pickup_lat, pickup_lon, dropoff_lat, dropoff_lon,
-                    ready_at, round
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ready_at, round, search_deadline_at, search_radius_m
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP + INTERVAL '120 seconds', 1000)
                 """,
                 id,
                 UUID.randomUUID(),

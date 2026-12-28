@@ -16,8 +16,8 @@ WEB_PORT ?= 8089
 
 help: ## List available commands
 	@echo "Smart Delivery Dispatch commands:"
-	@echo "  make up            Create .env if missing, build images, and start PostgreSQL, backend, and frontend"
-	@echo "  make down          Stop and remove containers and network while preserving PostgreSQL data"
+	@echo "  make up            Create .env if missing, build images, and start PostgreSQL, Redis, backend, and frontend"
+	@echo "  make down          Stop and remove containers and network while preserving PostgreSQL and Redis data"
 	@echo "  make ps            Show container status"
 	@echo "  make logs          Follow logs"
 	@echo "  make health        Check http://127.0.0.1:$(APP_PORT)/actuator/health"
@@ -44,7 +44,7 @@ up: .env
 
 down: .env
 	$(COMPOSE) down
-	@echo "Removed the containers and network. Preserved the smart-delivery-dispatch-postgres-data volume."
+	@echo "Removed the containers and network. Preserved the local PostgreSQL and Redis volumes."
 
 ps: .env
 	$(COMPOSE) ps
