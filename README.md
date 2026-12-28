@@ -4,7 +4,7 @@
 
 [English](README.en.md)
 
-Backend de distribuição de entregas em Java 21 com PostgreSQL e protótipo mobile React. A **Etapa 2** acrescenta ofertas paralelas configuráveis e recuperação de rodadas após reinício. Siga o [roteiro HTTP em inglês](docs/demo.md) para ativar o perfil local, completar um pedido e testar o replay após reinício.
+Backend de distribuição de entregas em Java 21 com PostgreSQL, Redis e protótipo mobile React. A **Etapa 3** acrescenta GPS validado por sessão e sequência, índice Redis GEO, ranking explicável, decisões auditáveis, janela de busca e simulador determinístico. A Etapa 2 mantém ofertas paralelas configuráveis e recuperação de rodadas após reinício. Siga o [roteiro HTTP em inglês](docs/demo.md) para ativar o perfil local, completar um pedido, reproduzir C → B → A e testar o replay após reinício.
 
 O Compose padrão oferece os health checks e o protótipo mobile. O fluxo de negócio está disponível no perfil `demo`.
 
@@ -43,7 +43,7 @@ make health
 make health-web
 ```
 
-`make up` copia [.env.example](.env.example) para `.env` **somente se o arquivo ainda não existir**, constrói as imagens do backend e do frontend e sobe PostgreSQL, backend e frontend. O alvo só termina quando os três contêineres ficam saudáveis. Abra o app mobile em <http://127.0.0.1:8089>.
+`make up` copia [.env.example](.env.example) para `.env` **somente se o arquivo ainda não existir**, constrói as imagens do backend e do frontend e sobe PostgreSQL, Redis, backend e frontend. O alvo só termina quando os quatro contêineres ficam saudáveis. Abra o app mobile em <http://127.0.0.1:8089>.
 
 Saída esperada de `make health`:
 
@@ -82,10 +82,11 @@ docker compose down
 | `APP_PORT` | `8088` | API no host, publicada apenas em `127.0.0.1`; dentro do contêiner ela escuta em `8080` |
 | `WEB_PORT` | `8089` | Frontend no host, publicado apenas em `127.0.0.1`; dentro do contêiner Nginx ele escuta em `80` |
 | `POSTGRES_PORT` | `5432` | PostgreSQL no host, publicado apenas em `127.0.0.1`; dentro da rede do Compose ele atende em `postgres:5432` |
+| `REDIS_PORT` | `6379` | Redis no host, publicado apenas em `127.0.0.1`; o backend usa `redis:6379` na rede interna |
 
 O padrão `8088` foi escolhido porque `8080` e `8081` já estavam ocupadas por outro projeto local durante a inspeção. Para trocar, edite `.env` antes de `make up`, por exemplo `APP_PORT=18080`.
 
-O banco usa o volume nomeado `smart-delivery-dispatch-postgres-data`. Credenciais de exemplo em [.env.example](.env.example) servem apenas para desenvolvimento local; `.env` é ignorado pelo Git. Não versione segredos.
+O banco usa o volume nomeado `smart-delivery-dispatch-postgres-data`; o Redis usa `smart-delivery-dispatch-redis-data`, com `appendonly yes`. Credenciais de exemplo em [.env.example](.env.example) servem apenas para desenvolvimento local; `.env` é ignorado pelo Git. Não versione segredos.
 
 ## Frontend mobile (bootstrap)
 
@@ -130,12 +131,12 @@ cd /mnt/c/projeto/smart-delivery-dispatch
 make verify
 ```
 
-Isso executa `backend/mvnw --batch-mode --no-transfer-progress verify` com Maven Wrapper 3.3.4 (tipo `bin`, `maven-wrapper.jar` versionado) e Maven 3.9.16. Requer JDK 21 e um Docker daemon acessível, pois os testes de integração usam **Testcontainers** para iniciar um PostgreSQL real e descartável. O banco e o volume do Compose não são tocados pelos testes.
+Isso executa `backend/mvnw --batch-mode --no-transfer-progress verify` com Maven Wrapper 3.3.4 (tipo `bin`, `maven-wrapper.jar` versionado) e Maven 3.9.16. Requer JDK 21 e um Docker daemon acessível, pois os testes de integração usam **Testcontainers** para iniciar PostgreSQL 17.6 e Redis 7.4.12 reais e descartáveis. O banco, o Redis e os volumes do Compose não são tocados pelos testes.
 
 A suíte de backend inclui os cenários T1–T6 entre dois processos Java. Os quatro testes de fundação em [ApplicationPlatformIT.java](backend/src/test/java/com/smartdelivery/dispatch/ApplicationPlatformIT.java) cobrem:
 
 1. health check geral com aplicação e componente `db` em `UP`;
-2. criação das sete tabelas de domínio e dos índices únicos parciais pelo Flyway;
+2. criação das nove tabelas de domínio (incluindo os registros de tentativas e candidatos da Etapa 3) e dos índices únicos parciais pelo Flyway;
 3. rejeição, pelo próprio PostgreSQL, de entrega ativa sem entregador e de segunda entrega ativa para o mesmo entregador;
 4. rejeição de duas ofertas aceitas para a mesma entrega e rodada.
 
@@ -151,7 +152,7 @@ A CI em [.github/workflows/ci.yml](.github/workflows/ci.yml) foi validada localm
 
 O job de backend usa cache de `~/.m2/wrapper` com `actions/cache` fixada por SHA e tenta preparar o Maven Wrapper até três vezes, com backoff, antes do `verify`. Essa proteção absorve respostas transitórias `429` do Maven Central sem mascarar falhas dos testes: se o download continuar indisponível, a etapa de preparo falha explicitamente.
 
-O teste [LocalDeliveryFlowIT.java](backend/src/test/java/com/smartdelivery/dispatch/LocalDeliveryFlowIT.java) cobre o fluxo HTTP, o reinício, a conclusão idempotente, a recusa, a desistência e o cancelamento.
+O teste [LocalDeliveryFlowIT.java](backend/src/test/java/com/smartdelivery/dispatch/LocalDeliveryFlowIT.java) cobre o fluxo HTTP, o reinício, a conclusão idempotente, a recusa, a desistência e o cancelamento. O [LocationSelectionIT.java](backend/src/test/java/com/smartdelivery/dispatch/LocationSelectionIT.java) cobre C → B → A, localização vencida, fora de ordem e de sessão antiga, expansão de raio, janela de busca e indisponibilidade do Redis. Os 11 testes unitários cobrem a pontuação pura, a política de validade e o simulador com relógio controlável. A execução local da Etapa 3 registrou **33 testes de backend** (11 unitários e 22 de integração) e **6 testes de frontend**, todos aprovados; os detalhes estão no [diário](docs/progress.md).
 
 Para rodar as verificações de backend e frontend em sequência:
 
@@ -161,18 +162,25 @@ make verify-all
 
 O job `React frontend with Node 24` da CI usa o mesmo `.nvmrc`, executa `npm ci`, `npm test` e `npm run build`. Os jobs de backend e frontend são independentes; a validação local do workflow também passou pelo `actionlint`.
 
-Um clone limpo do remoto nesse commit, sem `.env` e sem o guia externo, executou `make up` (três contêineres saudáveis, `make health` e `make health-web`) e `make verify-all` (4 testes de backend + 6 testes de frontend) com sucesso.
+Na Etapa 0, um clone limpo do remoto naquele commit, sem `.env` e sem o guia externo, executou `make up` (três contêineres saudáveis, `make health` e `make health-web`) e `make verify-all` (4 testes de backend + 6 testes de frontend) com sucesso.
+
+## Localização, ranking e simulador
+
+- O perfil `demo` aceita GPS somente quando o entregador está online, a sessão é a atual, a sequência é estritamente crescente e a captura tem no máximo 30 s (com até 5 s de adiantamento). O Redis GEO usa um índice por cidade configurada e verifica a validade de novo na seleção; sem GPS válido não há oferta.
+- A busca percorre raios de 1, 2, 3, 5 e 8 km, começa no raio persistido por entrega, limita a busca a 120 s e registra cada tentativa. A pontuação `score-v1` combina tempo total (0,40), sincronia (0,25), deslocamento vazio (0,15), ociosidade (0,15) e rota (0,05), sem arredondar antes de ordenar. O estimador de rota é local e simulado (Haversine e velocidade por veículo).
+- `GET /api/v1/dispatch/{id}/decisions` exige o operador e devolve tentativas, candidatos excluídos, notas, entradas e contribuições. A decisão completa está no [ADR 0005](docs/adr/0005-location-ranking.md).
+- O [roteiro de localização](docs/demo.md#location-and-ranking-demo-c--b--a) reproduz C → B → A pela API real com `DEMO_INITIAL_RADIUS_M=2000`. O simulador Java com seed e relógio controlável fica em `backend/src/main/java/com/smartdelivery/dispatch/simulator/`; os comandos e a saída de referência estão em [docs/demo.md](docs/demo.md#seeded-reference-simulator).
 
 ## Parar, retomar e preservar dados
 
 ```bash
 make down
-# o volume smart-delivery-dispatch-postgres-data continua existindo
+# os volumes smart-delivery-dispatch-postgres-data e smart-delivery-dispatch-redis-data continuam existindo
 make up
 make health
 ```
 
-`make down` executa `docker compose down`: remove contêineres e a rede, mas **não** remove o volume nomeado. `make up` recria os contêineres usando os dados existentes.
+`make down` executa `docker compose down`: remove contêineres e a rede, mas **não** remove os volumes nomeados de PostgreSQL e Redis. `make up` recria os contêineres usando os dados existentes.
 
 Para apagar os dados locais de propósito, seria necessário `docker compose down -v` (ou remover o volume). Esse comando é destrutivo e não foi executado nas verificações desta etapa. Para simplesmente parar, use `make down`.
 
@@ -184,8 +192,8 @@ Para apagar os dados locais de propósito, seria necessário `docker compose dow
 |---|---|
 | `make help` | Lista os alvos disponíveis |
 | `make env` | Cria `.env` a partir de `.env.example` se ainda não existir |
-| `make up` | Constrói a imagem do backend, sobe PostgreSQL + backend e aguarda ficarem saudáveis |
-| `make down` | Remove contêineres e rede; preserva o volume `smart-delivery-dispatch-postgres-data` |
+| `make up` | Constrói as imagens e sobe PostgreSQL, Redis, backend e frontend, aguardando ficarem saudáveis |
+| `make down` | Remove contêineres e rede; preserva os volumes de PostgreSQL e Redis |
 | `make ps` | Mostra o estado dos contêineres |
 | `make logs` | Acompanha os logs dos serviços |
 | `make health` | Consulta o health check geral usando `APP_PORT` |
@@ -202,21 +210,22 @@ Para apagar os dados locais de propósito, seria necessário `docker compose dow
 
 | Caminho | Conteúdo |
 |---|---|
-| `backend/` | API Spring Boot, migrações Flyway e testes com PostgreSQL |
+| `backend/` | API Spring Boot, índice Redis GEO, migrações Flyway, simulador Java e testes com PostgreSQL/Redis |
 | `frontend/` | Protótipo mobile React |
 | `scripts/demo.py` | Roteiro HTTP do fluxo transacional |
+| `scripts/location_demo.py` | Roteiro HTTP C → B → A com GPS, recusas e explicações |
 | `docs/` | Roteiros, diário e decisões de arquitetura em inglês |
-| `compose.yaml` | PostgreSQL, backend e frontend para execução local |
+| `compose.yaml` | PostgreSQL, Redis, backend e frontend para execução local |
 
 ## Estado do projeto
 
-O perfil demo emite uma oferta por rodada por padrão. Configure `DEMO_PARALLEL_OFFERS` entre 1 e 3 para testar disputas. O worker retoma os prazos no PostgreSQL após o reinício. Consulte a [configuração e os testes de concorrência](docs/demo.md#dispatch-rounds-and-concurrency), o [diário](docs/progress.md) e o [ADR 0004](docs/adr/0004-concurrent-dispatch.md).
+O perfil demo emite uma oferta por rodada por padrão; `DEMO_PARALLEL_OFFERS` aceita de 1 a 3. O worker retoma os prazos no PostgreSQL após o reinício, escolhe candidatos pelo Redis GEO e explica cada decisão. Configure o raio inicial de 2 km para reproduzir C → B → A. Consulte a [configuração, testes de concorrência e localização](docs/demo.md#dispatch-rounds-and-concurrency), o [diário](docs/progress.md), o [ADR 0004](docs/adr/0004-concurrent-dispatch.md) e o [ADR 0005](docs/adr/0005-location-ranking.md).
 
 ## Diagnóstico de falhas comuns
 
 | Sintoma | Causa provável | Ação |
 |---|---|---|
-| `ports are not available` / `address already in use` | Porta do host ocupada por outro serviço | Escolha outra `APP_PORT`, `WEB_PORT` ou `POSTGRES_PORT` no `.env` e rode `make up` |
+| `ports are not available` / `address already in use` | Porta do host ocupada por outro serviço | Escolha outra `APP_PORT`, `WEB_PORT`, `POSTGRES_PORT` ou `REDIS_PORT` no `.env` e rode `make up` |
 | `Cannot connect to the Docker daemon` | Docker desligado ou usuário sem acesso ao socket | Confirme `docker info` no Ubuntu do WSL; inicie o Docker ou ajuste a associação do usuário ao grupo `docker` |
 | `make: command not found` | Make não instalado no WSL | `sudo apt-get install -y make` |
 | `java: command not found` ou versão diferente de 21 em `make verify` | JDK ausente/incorreto no host | Instale OpenJDK 21 ou use `make verify-docker` |
@@ -226,6 +235,8 @@ O perfil demo emite uma oferta por rodada por padrão. Configure `DEMO_PARALLEL_
 | Download Maven falhou | Sem rede, proxy ou indisponibilidade temporária | Confirme acesso a `repo.maven.apache.org` e execute `make verify` novamente |
 | `npm ci` falhou no build do frontend | Sem acesso temporário ao npm registry ou lockfile divergente | Verifique acesso a `registry.npmjs.org`; atualize o lockfile com `npm install --package-lock-only` apenas ao mudar dependências |
 | Logo após retomar o WSL, `make health` ou `make health-web` falha com conexão recusada | Os contêineres estão em `health: starting` enquanto o ambiente é retomado | Execute `make up` (que aguarda `--wait`) e repita `make health` / `make health-web` |
+| Ofertas não chegam mesmo com entregador online | Falta GPS fresco, a sessão está antiga ou o veículo não atende ao pedido | Envie `PUT /drivers/me/location` com a sessão atual e consulte `GET /dispatch/{id}/decisions`; confira `make ps` e os logs do Redis |
+| `LOCATION_INDEX_UNAVAILABLE` ou tentativas `INDEX_UNAVAILABLE` | Redis indisponível ou timeout | Confirme `docker compose ps redis` e `docker compose logs redis`; o worker mantém o raio e tenta novamente, sem tratar a área como vazia |
 
 Para inspecionar a aplicação sem apagar nada:
 

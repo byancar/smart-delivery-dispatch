@@ -38,6 +38,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -50,6 +51,8 @@ class DispatchConcurrencyIT {
 
     @Container
     static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:17.6-alpine3.22");
+    @Container
+    static final GenericContainer<?> REDIS = new GenericContainer<>("redis:7.4.12-alpine").withExposedPorts(6379);
 
     @TempDir
     static Path logs;
@@ -71,7 +74,16 @@ class DispatchConcurrencyIT {
 
     @BeforeEach
     void resetDatabase() {
-        db.execute("TRUNCATE idempotency_keys, delivery_history, outbox, offers, deliveries, drivers");
+        flushRedis();
+        db.execute("TRUNCATE dispatch_candidates, dispatch_attempts, idempotency_keys, delivery_history, outbox, offers, deliveries, drivers");
+    }
+
+    private void flushRedis() {
+        try {
+            REDIS.execInContainer("redis-cli", "FLUSHALL");
+        } catch (Exception error) {
+            throw new IllegalStateException("Could not reset Redis", error);
+        }
     }
 
     @AfterAll
@@ -245,6 +257,8 @@ class DispatchConcurrencyIT {
                 holder.commit();
             }
         }
+        sendLocation(second, replacement, 2);
+        sendLocation(first, otherReplacement, 2);
 
         UUID replacementOffer = waitForOffer(second, replacement, delivery);
         UUID otherOffer = waitForOffer(first, otherReplacement, delivery);
@@ -398,7 +412,9 @@ class DispatchConcurrencyIT {
                 "--server.port=0", "--dispatch.demo.poll-ms=100", "--dispatch.demo.offer-seconds=90",
                 "--dispatch.demo.parallel-offers=2", "--spring.datasource.url=" + POSTGRES.getJdbcUrl(),
                 "--spring.datasource.username=" + POSTGRES.getUsername(),
-                "--spring.datasource.password=" + POSTGRES.getPassword());
+                "--spring.datasource.password=" + POSTGRES.getPassword(),
+                "--spring.data.redis.host=" + REDIS.getHost(),
+                "--spring.data.redis.port=" + REDIS.getMappedPort(6379));
         process.environment().put("DEMO_OPERATOR_TOKEN", operator);
         return new Replica(process.redirectErrorStream(true).redirectOutput(output.toFile()).start(), output);
     }
@@ -433,9 +449,20 @@ class DispatchConcurrencyIT {
         String credential = token();
         JsonNode registered = expect(call(first, operator, HttpMethod.POST, "/api/v1/drivers", token(),
                 Map.of("vehicle", "MOTORCYCLE", "token", credential)), HttpStatus.CREATED);
-        expect(call(second, credential, HttpMethod.PUT, "/api/v1/drivers/me/availability", token(),
+        JsonNode session = expect(call(second, credential, HttpMethod.PUT, "/api/v1/drivers/me/availability", token(),
                 Map.of("online", true)), HttpStatus.OK);
-        return new Driver(UUID.fromString(registered.path("id").asText()), credential);
+        Driver driver = new Driver(UUID.fromString(registered.path("id").asText()), credential,
+                UUID.fromString(session.path("sessionId").asText()));
+        sendLocation(first, driver, 1);
+        return driver;
+    }
+
+    private void sendLocation(Replica replica, Driver driver, long sequence) {
+        JsonNode result = expect(call(replica, driver.credential(), HttpMethod.PUT, "/api/v1/drivers/me/location", null,
+                Map.of("sessionId", driver.sessionId(), "sequence", sequence,
+                        "capturedAt", OffsetDateTime.now().toString(),
+                        "lat", -23.5505, "lon", -46.6333)), HttpStatus.ACCEPTED);
+        assertThat(result.path("applied").asBoolean()).isTrue();
     }
 
     private UUID create() {
@@ -522,7 +549,7 @@ class DispatchConcurrencyIT {
         return UUID.randomUUID().toString();
     }
 
-    private record Driver(UUID id, String credential) {}
+    private record Driver(UUID id, String credential, UUID sessionId) {}
 
     private static final class Replica {
         private final Process process;

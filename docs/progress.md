@@ -1,5 +1,37 @@
 # Progress log
 
+## Stage 3 — Location, ranking, and explainable selection
+
+- **Date:** 2026-12-28.
+- **Status:** Implemented and verified locally.
+- **Decision:** [ADR 0005](adr/0005-location-ranking.md).
+- **Files:** Redis GEO ingestion and validity live in `RedisGeoLocationIndex`, `LocationService` and `LocationPolicy`. The pure scoring function is `DispatchScoring`; `SimulatedRouteEstimator` supplies local Haversine ETAs with configurable speeds. `DispatchRounds` now performs radius search, database eligibility checks, ranking, the 120-second window and technical retry. `V3__location_ranking_and_decisions.sql` adds the search fields, `dispatch_attempts` and `dispatch_candidates`. The operator route is `GET /api/v1/dispatch/{id}/decisions`; drivers use `PUT /api/v1/drivers/me/location`. The seeded `simulator` package and its CLI are pure Java. `scripts/location_demo.py` runs the reference order through the HTTP API; `scripts/demo.py` now sends a first GPS fix. Compose adds Redis 7.4.12 with an append-only volume, and both READMEs and [the demo guide](demo.md) describe the new flow.
+- **Passed backend:** `./mvnw --batch-mode --no-transfer-progress verify` in Ubuntu WSL with Docker, PostgreSQL 17.6 and Redis 7.4.12 Testcontainers. **33 backend tests passed** with zero failures, errors or skips: 11 unit tests (4 scoring, 2 location policy, 5 simulator) and 22 integration tests (4 platform, 11 concurrency, 2 transactional flow, 5 location/ranking).
+- **Passed frontend:** `make verify-web` in the pinned Node 24 container. Six frontend tests passed and the production build succeeded; the mobile prototype remains its own in-memory simulation.
+- **Passed Compose:** demo profile restarted with `DEMO_INITIAL_RADIUS_M=2000`; PostgreSQL, Redis, backend and frontend became healthy. `python3 scripts/demo.py --port 8088 --restart` completed the transactional flow and replayed completion after restart. `python3 scripts/location_demo.py --port 8088` produced C → B → A offers and finished `DELIVERED` by A. The first ranking was C 0.7166, B 0.7108, A 0.7035 with component contributions printed for each candidate; the API-era numbers vary slightly with elapsed preparation and idle time.
+- **Passed simulator:** `java -cp target/classes com.smartdelivery.dispatch.simulator.controller.SimulationCli --seed 42` printed C 0.794167 > B 0.718333 > A 0.651042 after successive rejections and ended `ASSIGNED`. Unit tests also advance its controlled clock through expiry and the 120-second window.
+- **Passed API contract:** `/v3/api-docs` listed nine business paths and the `demoBearer` scheme, including `PUT /drivers/me/location` and `GET /dispatch/{id}/decisions`. Driver-role checks remain enforced for location; decisions require the operator role.
+- **Corrected during Stage 3:** the first full build failed because test cleanup truncated `deliveries` before the new FK tables; cleanup now includes `dispatch_candidates` and `dispatch_attempts`. The locked-driver concurrency test then exposed that a `dispatch_candidates.driver_id` FK tried to lock the driver row during audit insertion and defeated `SKIP LOCKED`; the audit table deliberately keeps the ID without that FK. `DispatchConcurrencyIT.lockedDriverDoesNotDelayOffersToAvailableDrivers` passes and remains the regression check.
+- **Scope:** routing is the deterministic local estimator; no external router, H3 comparison, Kafka, SSE, operator dashboard or load test is included in Stage 3. Redis outage and recovery are covered at the index boundary; Stage 4 still owns broker-backed durability and the T7–T10 acceptance matrix.
+- **Next:** Stage 4 adds the Kafka outbox publisher, location consumer, notifications, authenticated SSE and the chaos checks T7–T10. Load tests remain Stage 6.
+
+| Case | Observed result |
+|---|---|
+| A/B/C ranking | With the 2 km start, the API and the pure simulator ranked C > B > A. C's synchrony and idle-time contributions overcame its larger empty distance. Rejecting C offered B; rejecting B offered A; A was delivered. |
+| No valid GPS | An online driver without a fix received no offer. All radii produced `NO_CANDIDATES`; after the configured deadline the delivery became `FAILED` with `SEARCH_WINDOW_EXHAUSTED` and one `DeliverySearchFailed` event. |
+| Old, duplicate, or out-of-order GPS | Stale (>30 s), future (>5 s), lower-sequence and duplicate fixes returned `applied:false`; the accepted sequence 12 location and its capture score stayed unchanged. |
+| Session change | A fix carrying the previous session was ignored. A new session with a fresh sequence replaced the indexed position; eligibility also rechecks the session in PostgreSQL. |
+| Radius expansion | A driver at 1.5 km was absent in the 1 km attempt (`NO_CANDIDATES`) and offered in the next 2 km attempt of the same dispatch. |
+| Redis outage | A paused Redis produced `INDEX_UNAVAILABLE` attempts with the radius still at 1 km. After Redis resumed, the next retry offered without expanding the radius. |
+
+## Stage 2 — Hardening follow-up
+
+- **Date:** 2026-12-28.
+- **Status:** Implemented in commit `bbd4a95` and verified together with Stage 3 on 2026-12-28.
+- **Files:** `LocalDispatchService`, `LocalDispatchController`, `LocalDispatchErrors`, `DispatchRepository`, `DispatchRounds`, and `DispatchConcurrencyIT`. The state-machine cancellation path now records manual support after pickup, the selector locks candidate drivers and rechecks active assignments from a fresh snapshot, and malformed dates and numeric enums return structured HTTP 400 responses.
+- **Passed:** The full Stage 3 run above includes the expanded concurrency suite: competing acceptances, key reuse, locked-driver skip, expiry during contention, cancellation races, manual support after pickup, and structured HTTP 400 responses.
+- **Next:** The selector now uses Redis GEO and the score function; see Stage 3.
+
 ## Stage 2 — Contention, expiry, and recovery
 
 - **Date:** 2026-12-25.

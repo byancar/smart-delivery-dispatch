@@ -3,14 +3,17 @@ package com.smartdelivery.dispatch.local.controller;
 import com.smartdelivery.dispatch.local.model.DispatchFailure;
 import com.smartdelivery.dispatch.local.model.DispatchFailure.Kind;
 import com.smartdelivery.dispatch.local.model.DispatchModels.CreateDelivery;
+import com.smartdelivery.dispatch.local.model.DispatchModels.DecisionReport;
 import com.smartdelivery.dispatch.local.model.DispatchModels.DeliveryAction;
 import com.smartdelivery.dispatch.local.model.DispatchModels.OfferAction;
 import com.smartdelivery.dispatch.local.model.DispatchModels.Point;
 import com.smartdelivery.dispatch.local.model.DispatchModels.RequiredVehicle;
 import com.smartdelivery.dispatch.local.model.DispatchModels.Vehicle;
+import com.smartdelivery.dispatch.local.model.LocationModels.LocationResult;
 import com.smartdelivery.dispatch.local.service.LocalDispatchService;
 import com.smartdelivery.dispatch.local.service.LocalDispatchService.CommandResult;
 import com.smartdelivery.dispatch.local.service.LocalIdentity;
+import com.smartdelivery.dispatch.local.service.LocationService;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import io.swagger.v3.oas.annotations.enums.SecuritySchemeType;
@@ -19,6 +22,7 @@ import io.swagger.v3.oas.annotations.security.SecurityScheme;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import java.time.Instant;
@@ -43,15 +47,21 @@ class LocalDispatchController {
     private static final Instant READY_AT_LIMIT = Instant.parse("+294277-01-01T00:00:00Z").minusNanos(500);
     private final LocalIdentity identity;
     private final LocalDispatchService dispatch;
+    private final LocationService locations;
 
-    LocalDispatchController(LocalIdentity identity, LocalDispatchService dispatch) {
+    LocalDispatchController(LocalIdentity identity, LocalDispatchService dispatch, LocationService locations) {
         this.identity = identity;
         this.dispatch = dispatch;
+        this.locations = locations;
     }
 
     record Registration(@NotNull Vehicle vehicle,
             @NotNull @Pattern(regexp = "[A-Za-z0-9_-]{32,128}") String token) {}
     record Availability(@NotNull Boolean online) {}
+    record LocationRequest(@NotNull UUID sessionId, @NotNull @Min(0) Long sequence,
+            @NotNull Instant capturedAt,
+            @NotNull @DecimalMin("-90") @DecimalMax("90") Double lat,
+            @NotNull @DecimalMin("-180") @DecimalMax("180") Double lon) {}
     record PointRequest(@NotNull @DecimalMin("-90") @DecimalMax("90") Double lat,
             @NotNull @DecimalMin("-180") @DecimalMax("180") Double lon) {}
     record DeliveryRequest(@NotNull UUID orderId, @Valid @NotNull PointRequest pickup,
@@ -87,6 +97,16 @@ class LocalDispatchController {
                 () -> dispatch.availability(actor.id(), body.online())));
     }
 
+    @PutMapping("/drivers/me/location")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    LocationResult location(@RequestHeader(name = AUTH, required = false) String auth,
+            @Valid @RequestBody LocationRequest body) {
+        var actor = identity.authenticate(auth);
+        identity.requireRole(actor, false);
+        return locations.ingest(actor, body.sessionId(), body.sequence(), body.capturedAt(),
+                new Point(body.lat(), body.lon()));
+    }
+
     @PostMapping("/deliveries")
     @ResponseStatus(HttpStatus.CREATED)
     ResponseEntity<JsonNode> create(@RequestHeader(name = AUTH, required = false) String auth,
@@ -115,6 +135,13 @@ class LocalDispatchController {
         var actor = identity.authenticate(auth);
         identity.requireRole(actor, false);
         return dispatch.offers(actor.id());
+    }
+
+    @GetMapping("/dispatch/{id}/decisions")
+    DecisionReport decisions(@RequestHeader(name = AUTH, required = false) String auth, @PathVariable UUID id) {
+        var actor = identity.authenticate(auth);
+        identity.requireRole(actor, true);
+        return dispatch.decisions(id);
     }
 
     @PostMapping("/offers/{id}/{action:accept|reject}")

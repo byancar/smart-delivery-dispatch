@@ -30,6 +30,8 @@ services:
       DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:?POSTGRES_DB is missing from .env}
       DB_USER: ${POSTGRES_USER:?POSTGRES_USER is missing from .env}
       DB_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is missing from .env}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
       TZ: UTC
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-default}
       DEMO_OPERATOR_TOKEN: ${DEMO_OPERATOR_TOKEN:-}
@@ -37,10 +39,22 @@ services:
       DEMO_OFFER_SECONDS: ${DEMO_OFFER_SECONDS:-20}
       DEMO_PARALLEL_OFFERS: ${DEMO_PARALLEL_OFFERS:-1}
       DEMO_POLL_MS: ${DEMO_POLL_MS:-1000}
+      DEMO_SEARCH_WINDOW_SECONDS: ${DEMO_SEARCH_WINDOW_SECONDS:-120}
+      DEMO_RETRY_SECONDS: ${DEMO_RETRY_SECONDS:-5}
+      DEMO_INITIAL_RADIUS_M: ${DEMO_INITIAL_RADIUS_M:-1000}
+      DEMO_SEARCH_RADII_M: ${DEMO_SEARCH_RADII_M:-1000,2000,3000,5000,8000}
+      DEMO_MAX_CANDIDATES: ${DEMO_MAX_CANDIDATES:-30}
+      DEMO_LOCATION_MAX_AGE_SECONDS: ${DEMO_LOCATION_MAX_AGE_SECONDS:-30}
+      DEMO_LOCATION_FUTURE_SKEW_SECONDS: ${DEMO_LOCATION_FUTURE_SKEW_SECONDS:-5}
+      DEMO_BICYCLE_SPEED_KMH: ${DEMO_BICYCLE_SPEED_KMH:-15}
+      DEMO_MOTORCYCLE_SPEED_KMH: ${DEMO_MOTORCYCLE_SPEED_KMH:-30}
+      DEMO_CAR_SPEED_KMH: ${DEMO_CAR_SPEED_KMH:-30}
     ports:
       - "127.0.0.1:${APP_PORT:?APP_PORT is missing from .env}:8080"
     depends_on:
       postgres:
+        condition: service_healthy
+      redis:
         condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/actuator/health"]
@@ -48,6 +62,21 @@ services:
       timeout: 3s
       retries: 12
       start_period: 15s
+
+  redis:
+    image: redis:7.4.12-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 5s
 
   frontend:
     build:
@@ -70,3 +99,5 @@ services:
 volumes:
   postgres-data:
     name: smart-delivery-dispatch-postgres-data
+  redis-data:
+    name: smart-delivery-dispatch-redis-data

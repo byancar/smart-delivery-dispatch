@@ -21,3 +21,5 @@ Thumbs.db
 # Logs and frontend or simulator dependencies
 *.log
 node_modules/
+__pycache__/
+*.pyc

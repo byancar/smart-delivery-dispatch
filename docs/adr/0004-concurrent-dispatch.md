@@ -16,4 +16,4 @@ An in-memory deadline queue would require rebuilding timers after a restart and 
 
 ## Consequences
 
-The worker can recover directly from PostgreSQL after all backend processes stop. Each claimed delivery commits independently. The initial selector orders eligible drivers by UUID. Several deliveries may offer work to the same driver, and capacity is enforced at acceptance. Geographic ranking and a bounded search window are planned for Stage 3.
+The worker can recover directly from PostgreSQL after all backend processes stop. Each claimed delivery commits independently. The initial selector ordered eligible drivers by UUID. Several deliveries may offer work to the same driver, and capacity is enforced at acceptance. Stage 3 replaced the selector with Redis GEO and explainable ranking and added the bounded search window; see [ADR 0005](0005-location-ranking.md).

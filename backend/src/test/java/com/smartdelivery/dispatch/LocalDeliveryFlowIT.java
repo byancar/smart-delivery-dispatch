@@ -18,6 +18,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -26,6 +27,8 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 class LocalDeliveryFlowIT {
     @Container
     static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:17.6-alpine3.22");
+    @Container
+    static final GenericContainer<?> REDIS = new GenericContainer<>("redis:7.4.12-alpine").withExposedPorts(6379);
     private final TestRestTemplate http = new TestRestTemplate();
 
     @Test
@@ -49,6 +52,7 @@ class LocalDeliveryFlowIT {
             JsonNode session = expect(call(app, primary, HttpMethod.PUT, "/drivers/me/availability", availabilityKey,
                     Map.of("online", true)), HttpStatus.OK);
             assertThat(session.path("sessionId").isTextual()).isTrue();
+            sendLocation(app, primary, session);
             assertThat(expect(call(app, primary, HttpMethod.PUT, "/drivers/me/availability", availabilityKey,
                     Map.of("online", true)), HttpStatus.OK)).isEqualTo(session);
             delivery = create(app, operator, order, "MOTORCYCLE");
@@ -113,8 +117,17 @@ class LocalDeliveryFlowIT {
     }
 
     private void reset(ServletWebServerApplicationContext app) {
+        flushRedis();
         app.getBean(JdbcTemplate.class).execute(
-                "TRUNCATE idempotency_keys, delivery_history, outbox, offers, deliveries, drivers");
+                "TRUNCATE dispatch_candidates, dispatch_attempts, idempotency_keys, delivery_history, outbox, offers, deliveries, drivers");
+    }
+
+    private void flushRedis() {
+        try {
+            REDIS.execInContainer("redis-cli", "FLUSHALL");
+        } catch (Exception error) {
+            throw new IllegalStateException("Could not reset Redis", error);
+        }
     }
 
     private ServletWebServerApplicationContext start(String operator) {
@@ -123,6 +136,8 @@ class LocalDeliveryFlowIT {
                         "--spring.datasource.url=" + POSTGRES.getJdbcUrl(),
                         "--spring.datasource.username=" + POSTGRES.getUsername(),
                         "--spring.datasource.password=" + POSTGRES.getPassword(),
+                        "--spring.data.redis.host=" + REDIS.getHost(),
+                        "--spring.data.redis.port=" + REDIS.getMappedPort(6379),
                         "--dispatch.demo.poll-ms=100", "--dispatch.demo.offer-seconds=45");
     }
 
@@ -132,8 +147,17 @@ class LocalDeliveryFlowIT {
     }
 
     private void online(ServletWebServerApplicationContext app, String driver) {
-        expect(call(app, driver, HttpMethod.PUT, "/drivers/me/availability", token(), Map.of("online", true)),
-                HttpStatus.OK);
+        JsonNode session = expect(call(app, driver, HttpMethod.PUT, "/drivers/me/availability", token(),
+                Map.of("online", true)), HttpStatus.OK);
+        sendLocation(app, driver, session);
+    }
+
+    private void sendLocation(ServletWebServerApplicationContext app, String driver, JsonNode session) {
+        JsonNode result = expect(call(app, driver, HttpMethod.PUT, "/drivers/me/location", null,
+                Map.of("sessionId", session.path("sessionId").asText(), "sequence", 1,
+                        "capturedAt", OffsetDateTime.now().toString(),
+                        "lat", -23.5505, "lon", -46.6333)), HttpStatus.ACCEPTED);
+        assertThat(result.path("applied").asBoolean()).isTrue();
     }
 
     private String create(ServletWebServerApplicationContext app, String operator, UUID order, String vehicle) {

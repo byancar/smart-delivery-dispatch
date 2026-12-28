@@ -1,6 +1,7 @@
 package com.smartdelivery.dispatch.local.controller;
 
 import com.smartdelivery.dispatch.local.model.DispatchFailure;
+import com.smartdelivery.dispatch.local.model.LocationIndexUnavailableException;
 
 import java.util.UUID;
 import org.slf4j.Logger;
@@ -64,6 +65,13 @@ class LocalDispatchErrors extends ResponseEntityExceptionHandler {
     ResponseEntity<ErrorBody> duplicate() {
         return ResponseEntity.status(HttpStatus.CONFLICT)
                 .body(body("CONSTRAINT_CONFLICT", "Operation conflicts with persisted state"));
+    }
+
+    @ExceptionHandler(LocationIndexUnavailableException.class)
+    ResponseEntity<ErrorBody> locationIndex(LocationIndexUnavailableException error) {
+        LOGGER.warn("Location index request failed", error);
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .body(body("LOCATION_INDEX_UNAVAILABLE", "Location index is unavailable; retry shortly"));
     }
 
     @ExceptionHandler(Exception.class)

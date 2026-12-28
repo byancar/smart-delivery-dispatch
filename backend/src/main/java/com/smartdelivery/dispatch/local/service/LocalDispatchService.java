@@ -10,6 +10,7 @@ import com.smartdelivery.dispatch.local.model.DispatchFailure;
 import com.smartdelivery.dispatch.local.model.DispatchFailure.Kind;
 import com.smartdelivery.dispatch.local.model.DispatchModels.Actor;
 import com.smartdelivery.dispatch.local.model.DispatchModels.CreateDelivery;
+import com.smartdelivery.dispatch.local.model.DispatchModels.DecisionReport;
 import com.smartdelivery.dispatch.local.model.DispatchModels.Delivery;
 import com.smartdelivery.dispatch.local.model.DispatchModels.DeliveryAction;
 import com.smartdelivery.dispatch.local.model.DispatchModels.Driver;
@@ -36,11 +37,16 @@ public class LocalDispatchService {
     private final DispatchRepository repository;
     private final TransactionTemplate transactions;
     private final ObjectMapper json;
+    private final DispatchSettings settings;
+    private final LocationIndex locationIndex;
 
-    public LocalDispatchService(DispatchRepository repository, TransactionTemplate transactions, ObjectMapper json) {
+    public LocalDispatchService(DispatchRepository repository, TransactionTemplate transactions, ObjectMapper json,
+            DispatchSettings settings, LocationIndex locationIndex) {
         this.repository = repository;
         this.transactions = transactions;
         this.json = json;
+        this.settings = settings;
+        this.locationIndex = locationIndex;
     }
 
     public record CommandResult(int status, JsonNode body) {}
@@ -85,12 +91,13 @@ public class LocalDispatchService {
             return current;
         }
         Driver updated = repository.setAvailability(id, online, online ? UUID.randomUUID() : null);
+        locationIndex.synchronizeSession(updated.id(), updated.sessionId(), updated.version());
         event(updated.id(), updated.version(), "DriverAvailabilityChanged", updated);
         return updated;
     }
 
     public Delivery create(CreateDelivery input, UUID actor) {
-        var inserted = repository.insertDelivery(input);
+        var inserted = repository.insertDelivery(input, settings.searchWindowSeconds(), settings.initialRadiusM());
         if (inserted.isEmpty()) {
             return repository.deliveryForOrder(input.orderId());
         }
@@ -105,6 +112,11 @@ public class LocalDispatchService {
             checkDeliveryAccess(delivery, actor);
             return new Snapshot(delivery, repository.history(id));
         });
+    }
+
+    public DecisionReport decisions(UUID id) {
+        Delivery delivery = repository.readDelivery(id, false).orElseThrow(DispatchFailure::missing);
+        return repository.decisionReport(delivery);
     }
 
     public List<Offer> offers(UUID driverId) {
@@ -229,7 +241,7 @@ public class LocalDispatchService {
         return new DispatchFailure(Kind.EXPIRED, "OFFER_EXPIRED", "Offer deadline has passed");
     }
 
-    private void recordTransition(Delivery before, Delivery after, UUID actor, String reason, String type) {
+    void recordTransition(Delivery before, Delivery after, UUID actor, String reason, String type) {
         repository.recordTransition(after.id(), actor, before == null ? null : before.status(), after.status(), reason);
         event(after, type, after);
     }
