@@ -28,8 +28,21 @@ public class LocationService {
         this.policy = policy;
     }
 
+    public LocationIndex.LatestLocation latest(UUID driverId) {
+        Driver driver = repository.findDriver(driverId).orElseThrow(DispatchFailure::missing);
+        if (!driver.online()) {
+            throw DispatchFailure.missing();
+        }
+        return index.latest(driverId).filter(point -> point.sessionId().equals(driver.sessionId())
+                && policy.isFresh(point.capturedAt(), clock.instant())).orElseThrow(DispatchFailure::missing);
+    }
+
     public LocationResult ingest(Actor actor, UUID sessionId, long sequence, Instant capturedAt, Point point) {
-        Driver driver = repository.findDriver(actor.id()).orElseThrow(DispatchFailure::missing);
+        return ingest(actor.id(), sessionId, sequence, capturedAt, point);
+    }
+
+    public LocationResult ingest(UUID driverId, UUID sessionId, long sequence, Instant capturedAt, Point point) {
+        Driver driver = repository.findDriver(driverId).orElseThrow(DispatchFailure::missing);
         if (!driver.online() || driver.sessionId() == null || !driver.sessionId().equals(sessionId)) {
             return rejected(IngestOutcome.SESSION_MISMATCH, sessionId, sequence, capturedAt);
         }

@@ -9,7 +9,6 @@ import com.smartdelivery.dispatch.local.model.DispatchModels.OfferAction;
 import com.smartdelivery.dispatch.local.model.DispatchModels.Point;
 import com.smartdelivery.dispatch.local.model.DispatchModels.RequiredVehicle;
 import com.smartdelivery.dispatch.local.model.DispatchModels.Vehicle;
-import com.smartdelivery.dispatch.local.model.LocationModels.LocationResult;
 import com.smartdelivery.dispatch.local.service.LocalDispatchService;
 import com.smartdelivery.dispatch.local.service.LocalDispatchService.CommandResult;
 import com.smartdelivery.dispatch.local.service.LocalIdentity;
@@ -27,7 +26,9 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.util.Optional;
 import java.util.UUID;
+import com.smartdelivery.dispatch.messaging.service.MessagingService;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -48,8 +49,11 @@ class LocalDispatchController {
     private final LocalIdentity identity;
     private final LocalDispatchService dispatch;
     private final LocationService locations;
+    private final Optional<MessagingService> messaging;
 
-    LocalDispatchController(LocalIdentity identity, LocalDispatchService dispatch, LocationService locations) {
+    LocalDispatchController(LocalIdentity identity, LocalDispatchService dispatch, LocationService locations,
+            Optional<MessagingService> messaging) {
+        this.messaging = messaging;
         this.identity = identity;
         this.dispatch = dispatch;
         this.locations = locations;
@@ -60,7 +64,7 @@ class LocalDispatchController {
     record Availability(@NotNull Boolean online) {}
     record LocationRequest(@NotNull UUID sessionId, @NotNull @Min(0) Long sequence,
             @NotNull Instant capturedAt,
-            @NotNull @DecimalMin("-90") @DecimalMax("90") Double lat,
+            @NotNull @DecimalMin("-85.05112878") @DecimalMax("85.05112878") Double lat,
             @NotNull @DecimalMin("-180") @DecimalMax("180") Double lon) {}
     record PointRequest(@NotNull @DecimalMin("-90") @DecimalMax("90") Double lat,
             @NotNull @DecimalMin("-180") @DecimalMax("180") Double lon) {}
@@ -99,12 +103,29 @@ class LocalDispatchController {
 
     @PutMapping("/drivers/me/location")
     @ResponseStatus(HttpStatus.ACCEPTED)
-    LocationResult location(@RequestHeader(name = AUTH, required = false) String auth,
+    Object location(@RequestHeader(name = AUTH, required = false) String auth,
             @Valid @RequestBody LocationRequest body) {
         var actor = identity.authenticate(auth);
         identity.requireRole(actor, false);
+        if (messaging.isPresent()) {
+            return messaging.get().enqueue(actor.id(), body.sessionId(), body.sequence(), body.capturedAt(),
+                    new Point(body.lat(), body.lon()));
+        }
         return locations.ingest(actor, body.sessionId(), body.sequence(), body.capturedAt(),
                 new Point(body.lat(), body.lon()));
+    }
+
+    @GetMapping("/drivers/me/location")
+    Object latestLocation(@RequestHeader(name = AUTH, required = false) String auth) {
+        var actor = identity.authenticate(auth);
+        identity.requireRole(actor, false);
+        return locations.latest(actor.id());
+    }
+
+    @GetMapping("/dispatch/snapshot")
+    Object dispatchSnapshot(@RequestHeader(name = AUTH, required = false) String auth) {
+        identity.requireRole(identity.authenticate(auth), true);
+        return dispatch.dashboard();
     }
 
     @PostMapping("/deliveries")

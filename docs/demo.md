@@ -139,3 +139,60 @@ cd backend
 ```
 
 It covers C → B → A through real GPS writes and decisions, stale/out-of-order/old-session fixes that leave the accepted sequence untouched, radius expansion, the empty-search deadline, and a Redis pause that produces an `INDEX_UNAVAILABLE` technical retry without advancing the radius. Redis AOF is enabled in Compose; `docker compose restart redis` is safe for delivery and deadline state because PostgreSQL remains authoritative, and fresh GPS recreates the ephemeral index.
+
+## Kafka messaging and recovery
+
+Set the same local operator token used by the demo in this shell. Copy .env.example to .env if needed.
+
+Bash:
+
+```bash
+export DEMO_OPERATOR_TOKEN="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
+export DEMO_INITIAL_RADIUS_M=2000
+docker compose -f compose.yaml -f compose.messaging.yaml up -d --build --wait
+python3 scripts/location_demo.py --port 8088
+curl -N -H "Authorization: Bearer $DEMO_OPERATOR_TOKEN" http://127.0.0.1:8088/api/v1/events
+```
+
+PowerShell (Docker with Compose and Python on PATH):
+
+```powershell
+$env:DEMO_OPERATOR_TOKEN = python -c "import secrets; print(secrets.token_urlsafe(32))"
+$env:DEMO_INITIAL_RADIUS_M = '2000'
+docker compose -f compose.yaml -f compose.messaging.yaml up -d --build --wait
+python scripts/location_demo.py --port 8088
+curl.exe -N -H "Authorization: Bearer $env:DEMO_OPERATOR_TOKEN" http://127.0.0.1:8088/api/v1/events
+```
+
+Keep the stream running in one terminal and run the location or delivery demo in another with the same token. Fetch GET /api/v1/dispatch/snapshot after each ready event. Refresh the delivery on delivery-changed notices. The stream starts from the current notification position at each connection.
+
+Run T7–T10 and the SSE reconnect scenario with:
+
+```bash
+cd backend
+./mvnw --batch-mode --no-transfer-progress -Dit.test=MessagingResilienceIT verify
+```
+
+From PowerShell at the repository root:
+
+```powershell
+wsl.exe -d Ubuntu --cd /mnt/c/projeto/smart-delivery-dispatch/backend -- ./mvnw --batch-mode --no-transfer-progress -Dit.test=MessagingResilienceIT verify
+```
+
+To reproduce a broker outage manually, create a pending offer with the demo API, then pause Kafka before accepting it. Resume Kafka before starting the next GPS fix.
+
+```text
+docker compose -f compose.yaml -f compose.messaging.yaml pause kafka
+docker compose -f compose.yaml -f compose.messaging.yaml unpause kafka
+```
+
+Use /actuator/metrics/dispatch.outbox.pending and /actuator/metrics/dispatch.outbox.oldest.seconds to watch the drain. Find the Kafka lag meter under /actuator/metrics. To exercise Redis recovery, restart Redis using the same Compose files after the last fix has expired, then submit a fresh fix.
+
+The failed topics are delivery.events.DLT and driver.location.updated.DLT. Inspect a chosen partition and offset with the broker CLI, then send the corrected original envelope to the original topic. Preserve the key and eventId. Replaying an expired location still follows the normal freshness policy.
+
+```text
+docker compose -f compose.yaml -f compose.messaging.yaml exec kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server kafka:9092 --topic delivery.events.DLT --partition 0 --offset 0 --max-messages 1 --timeout-ms 10000 --property print.key=true --property 'key.separator=|'
+docker compose -f compose.yaml -f compose.messaging.yaml exec kafka /opt/kafka/bin/kafka-console-producer.sh --bootstrap-server kafka:9092 --topic delivery.events --property parse.key=true --property 'key.separator=|'
+```
+
+Paste one line in the form deliveryId|{original JSON envelope with any required correction}, then close the producer input. Run Compose down with both files to stop the stack and preserve its volumes.

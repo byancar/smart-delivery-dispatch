@@ -8,6 +8,10 @@ import java.util.UUID;
 
 /** Geographic index port. Redis GEO is the Stage 3 adapter; the selector only sees this contract. */
 public interface LocationIndex {
+    java.util.Optional<LatestLocation> latest(UUID driverId);
+
+    record LatestLocation(UUID sessionId, long sequence, java.time.Instant capturedAt, double lat, double lon) {}
+
     LocationResult store(LocationUpdate update);
 
     /** Publishes the current availability session generation; a null session closes the driver's session. */

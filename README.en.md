@@ -6,6 +6,8 @@ A Java 21 delivery dispatch backend with PostgreSQL, Redis and a React mobile pr
 
 <img src="docs/images/mobile-preview.png" alt="Simulated mobile offer, countdown, map and accept and decline buttons" width="320" />
 
+Stage 4 adds an optional Kafka profile with asynchronous GPS ingestion and SSE notifications. See the [messaging walkthrough](docs/demo.md#kafka-messaging-and-recovery) for startup and recovery commands.
+
 ## Start and stop
 
 Use Docker Engine and the Compose plugin. Make and curl provide shortcuts. On Windows 11, Ubuntu in WSL 2 can run the same commands. JDK 21 is required for the Maven Wrapper on the host. Docker-based checks use pinned Maven and Node images.

@@ -114,6 +114,14 @@ public class LocalDispatchService {
         });
     }
 
+    public record Dashboard(List<Delivery> deliveries, List<Offer> activeOffers) {}
+
+    @org.springframework.transaction.annotation.Transactional(readOnly = true,
+            isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    public Dashboard dashboard() {
+        return new Dashboard(repository.dashboardDeliveries(), repository.dashboardOffers());
+    }
+
     public DecisionReport decisions(UUID id) {
         Delivery delivery = repository.readDelivery(id, false).orElseThrow(DispatchFailure::missing);
         return repository.decisionReport(delivery);

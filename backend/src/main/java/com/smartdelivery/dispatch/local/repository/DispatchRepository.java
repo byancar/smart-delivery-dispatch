@@ -73,6 +73,26 @@ public class DispatchRepository {
 
     private record CandidateRow(UUID attemptId, CandidateEvaluation evaluation) {}
 
+    public List<Delivery> dashboardDeliveries() {
+        return db.sql("SELECT " + DELIVERY_FIELDS + " " + """
+                 FROM (
+                    SELECT * FROM deliveries WHERE status IN ('SEARCHING', 'ASSIGNED', 'PICKED_UP')
+                    UNION ALL
+                    (SELECT * FROM deliveries WHERE status IN ('DELIVERED', 'FAILED', 'CANCELLED')
+                     ORDER BY updated_at DESC, id LIMIT 50)
+                 ) AS visible ORDER BY updated_at DESC, id
+                """).query(Delivery.class).list();
+    }
+
+    public List<Offer> dashboardOffers() {
+        return db.sql("""
+                SELECT o.id, o.delivery_id, o.driver_id, o.round, o.status, o.expires_at
+                FROM offers o JOIN deliveries d ON o.delivery_id = d.id AND o.round = d.round
+                WHERE d.status = 'SEARCHING' AND o.status = 'PENDING' AND o.expires_at > CURRENT_TIMESTAMP
+                ORDER BY o.expires_at, o.id
+                """).query(Offer.class).list();
+    }
+
     public boolean reserveCommand(UUID actorId, String operation, String key, String hash) {
         return db.sql("""
                 INSERT INTO idempotency_keys (actor_id, operation, key, request_hash)
@@ -244,7 +264,7 @@ public class DispatchRepository {
     }
 
     public Optional<Delivery> lockNextDueDelivery() {
-        return db.sql("SELECT " + DELIVERY_FIELDS + """
+        return db.sql("SELECT " + DELIVERY_FIELDS + " " + """
                  FROM deliveries WHERE status = 'SEARCHING' AND next_attempt_at <= statement_timestamp()
                  ORDER BY next_attempt_at, id LIMIT 1 FOR UPDATE SKIP LOCKED
                 """).query(Delivery.class).optional();

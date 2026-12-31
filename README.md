@@ -10,6 +10,8 @@ O Compose padrão oferece os health checks e o protótipo mobile. O fluxo de neg
 
 <img src="docs/images/mobile-preview.png" alt="Prévia do app mobile simulado: oferta da Cantina da Praça com contagem regressiva, mapa ilustrativo e botões Decline e Accept" width="320" />
 
+O perfil opcional da **Etapa 4** habilita Kafka, GPS assíncrono e notificações SSE. Veja os comandos de ativação e recuperação no [roteiro de mensageria](docs/demo.md#kafka-messaging-and-recovery).
+
 ## Pré-requisitos
 
 O caminho recomendado neste ambiente Windows 11 é executar os comandos dentro do **Ubuntu no WSL 2**, onde o Docker Engine está disponível. As versões abaixo foram observadas na verificação local; não use tags `latest`.

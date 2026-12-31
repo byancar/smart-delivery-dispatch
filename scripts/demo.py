@@ -34,6 +34,20 @@ def request(method, path, token=None, body=None, key=None, expected=200):
         raise SystemExit(f"{method} {path}: HTTP {error.code} {error.read().decode()}") from None
 
 
+def wait_for_location(request_api, token, session_id, sequence):
+    deadline = time.monotonic() + 15
+    while time.monotonic() < deadline:
+        try:
+            fix = request_api("GET", "/api/v1/drivers/me/location", token)
+            if fix["sessionId"] == session_id and fix["sequence"] == sequence:
+                return
+        except SystemExit as failure:
+            if "HTTP 404" not in str(failure):
+                raise
+        time.sleep(0.2)
+    raise SystemExit("Timed out waiting for Kafka GPS ingestion")
+
+
 def wait_for_offer(driver, delivery_id):
     deadline = time.monotonic() + 30
     while time.monotonic() < deadline:
@@ -79,7 +93,9 @@ def main():
         "lat": -23.5505,
         "lon": -46.6333,
     }, expected=202)
-    if not location["applied"]:
+    if location.get("queued"):
+        wait_for_location(request, driver, session["sessionId"], 1)
+    elif not location["applied"]:
         raise SystemExit(f"Location was not accepted: {location}")
     try:
         delivery = request("POST", "/api/v1/deliveries", operator, {
