@@ -208,6 +208,24 @@ public class RedisGeoLocationIndex implements LocationIndex {
     }
 
     @Override
+    public java.util.Optional<LatestLocation> latest(UUID driverId) {
+        try {
+            String raw = redis.<String, String>opsForHash().get(metadataKey, driverId.toString());
+            if (raw == null) {
+                return java.util.Optional.empty();
+            }
+            var point = json.readTree(raw);
+            long micros = point.path("c").asLong();
+            Instant capturedAt = Instant.ofEpochSecond(Math.floorDiv(micros, 1_000_000),
+                    Math.floorMod(micros, 1_000_000) * 1_000L);
+            return java.util.Optional.of(new LatestLocation(UUID.fromString(point.path("s").asText()),
+                    point.path("q").asLong(), capturedAt, point.path("la").asDouble(), point.path("lo").asDouble()));
+        } catch (org.springframework.dao.DataAccessException | com.fasterxml.jackson.core.JsonProcessingException failure) {
+            throw new LocationIndexUnavailableException("Cannot read latest position", failure);
+        }
+    }
+
+    @Override
     public LocationResult store(LocationUpdate update) {
         String raw = execute(STORE_SCRIPT, List.of(geoKey, capturedKey, metadataKey, sessionsKey),
                 update.driverId().toString(),

@@ -18,6 +18,9 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 
+from demo import wait_for_location
+
+
 PICKUP = {"lat": -23.5505, "lon": -46.6333}
 DROPOFF = {"lat": -23.5614, "lon": -46.6559}
 METERS_PER_DEGREE_LAT = 6_371_000 * math.pi / 180
@@ -104,7 +107,9 @@ def main():
                 "lat": PICKUP["lat"] + meters / METERS_PER_DEGREE_LAT,
                 "lon": PICKUP["lon"],
             }, expected=202)
-            if not location["applied"]:
+            if location.get("queued"):
+                wait_for_location(request, token, driver["sessionId"], 1)
+            elif not location["applied"]:
                 raise SystemExit(f"Location for {label} was not accepted: {location}")
 
         ready_at = datetime.now(timezone.utc) + timedelta(minutes=5)

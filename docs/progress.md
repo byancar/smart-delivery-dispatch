@@ -1,5 +1,23 @@
 # Progress log
 
+## Stage 4 — Messaging and resilience
+
+- **Status:** Implemented and verified locally on 2026-12-31. See [ADR 0006](adr/0006-messaging-resilience.md) and the [walkthrough](demo.md#kafka-messaging-and-recovery).
+- **Implementation:** The Compose overlay adds a single Kafka KRaft broker. The backend publishes the PostgreSQL outbox in aggregate order, consumes GPS through the existing Redis policy, persists deduplicated notifications, and exposes authenticated SSE, a dashboard snapshot, and messaging metrics.
+- **Passed:** make verify-all in Ubuntu WSL. All 39 backend tests (11 unit and 28 integration), six frontend tests, and the production build passed.
+- **Passed:** The isolated Compose stack became healthy. The transactional HTTP script completed with idempotent replay. The ranking script produced C → B → A and finished DELIVERED by A. Actuator exposed outbox count, outbox age, and Kafka consumer lag.
+- **Corrected during verification:** Restarting the Redis test container changed its published port in the local Docker environment. The test now restarts the Redis process inside the container and verifies that its run ID changes while the endpoint stays stable.
+- **Next:** Connect the React operator dashboard to the snapshot and SSE interfaces, then verify the browser workflow.
+
+| Case | Observed result |
+|---|---|
+| T7 | Rolling back after broker ACK left the outbox record pending. Restart published the same event ID again, with one persisted notification. |
+| T8 | Acceptance returned 200 and persisted ASSIGNED while Kafka was paused. GPS returned 503. The assignment event published and produced one notification after recovery. |
+| T9 | After consuming 12, 10, 12 and a fix from the previous session, the indexed position retained sequence 12 and its original capture time. |
+| T10 | The Redis process restarted after the fix expired. The dispatch recorded NO_CANDIDATES, then offered after a fresh fix. |
+| SSE and dead letters | Missing and driver credentials received 401 and 403. An operator recovered a missed delivery from the snapshot. A malformed location event reached the dead-letter topic with its original key and payload. |
+
+
 ## Stage 3 — Location, ranking, and explainable selection
 
 - **Date:** 2026-12-28.

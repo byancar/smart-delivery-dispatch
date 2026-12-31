@@ -19,7 +19,8 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
-@RestControllerAdvice(assignableTypes = LocalDispatchController.class)
+@RestControllerAdvice(assignableTypes = {LocalDispatchController.class,
+        com.smartdelivery.dispatch.messaging.controller.NotificationController.class})
 class LocalDispatchErrors extends ResponseEntityExceptionHandler {
     private static final Logger LOGGER = LoggerFactory.getLogger(LocalDispatchErrors.class);
     record ErrorBody(String code, String description, String traceId) {}
@@ -34,7 +35,7 @@ class LocalDispatchErrors extends ResponseEntityExceptionHandler {
             case CONFLICT -> HttpStatus.CONFLICT;
             case EXPIRED -> HttpStatus.GONE;
         };
-        var response = ResponseEntity.status(status);
+        var response = ResponseEntity.status(status).contentType(org.springframework.http.MediaType.APPLICATION_JSON);
         if (status == HttpStatus.UNAUTHORIZED) {
             response.header(HttpHeaders.WWW_AUTHENTICATE, "Bearer");
         }
@@ -72,6 +73,18 @@ class LocalDispatchErrors extends ResponseEntityExceptionHandler {
         LOGGER.warn("Location index request failed", error);
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
                 .body(body("LOCATION_INDEX_UNAVAILABLE", "Location index is unavailable; retry shortly"));
+    }
+
+    @ExceptionHandler(com.smartdelivery.dispatch.messaging.service.BrokerUnavailable.class)
+    ResponseEntity<ErrorBody> messaging() {
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .body(body("BROKER_UNAVAILABLE", "Kafka did not acknowledge the event; retry shortly"));
+    }
+
+    @ExceptionHandler(org.springframework.web.server.ResponseStatusException.class)
+    ResponseEntity<ErrorBody> responseStatus(org.springframework.web.server.ResponseStatusException error) {
+        return ResponseEntity.status(error.getStatusCode())
+                .body(body("HTTP_" + error.getStatusCode().value(), error.getReason()));
     }
 
     @ExceptionHandler(Exception.class)
